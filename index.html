@@ -96,17 +96,11 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 <div id="auth" class="gate" hidden>
   <div class="card">
     <h1>Chatly</h1>
-    <p>Sign in with your username.</p>
-    <div class="row">
-      <button id="tabIn" class="on">Sign in</button>
-      <button id="tabUp">Create account</button>
-    </div>
+    <p>Choose your username.</p>
     <label>Username</label>
-    <input id="authUser" placeholder="@username" autocomplete="username">
-    <label>Password</label>
-    <input id="authPass" type="password" placeholder="at least 6 characters" autocomplete="current-password">
-    <button class="primary" id="authBtn">Sign in</button>
-    <div class="hint">Usernames are unique and lowercase. A hidden email alias is used only for account storage.</div>
+    <input id="authUser" placeholder="@username" autocomplete="off">
+    <button class="primary" id="authBtn">Continue</button>
+    <div class="hint">No email, no password — your username is your login on this browser. Tip: keep the link private, because anyone who types your @username can open that account.</div>
     <button class="link" id="resetCfg">Use a different Supabase project</button>
   </div>
 </div>
@@ -151,7 +145,7 @@ const dayLabel = ts => {
 };
 
 let sb = null, me = null, profiles = new Map(), chats = [], msgs = [], activeId = null;
-let mode = 'signin', subscribed = false, booting = false, toastTimer = null;
+let subscribed = false, booting = false, toastTimer = null;
 
 function toast(text) {
   const t = $('#toast');
@@ -182,31 +176,57 @@ function chatMessages(id) { return msgs.filter(m => m.chat_id === id); }
 function lastMessage(c) { const a = chatMessages(c.id); return a[a.length - 1]; }
 function unread(c) { return chatMessages(c.id).filter(m => m.sender !== me.id && !m.read_at).length; }
 
-/* ---------- connection + auth ---------- */
+/* ---------- connection + username identity (no email, no password) ---------- */
+const ME_KEY = 'chatly.me';
+const COLORS = ['#00a884', '#53bdeb', '#e17076', '#a8d06a', '#f5b638', '#9b6dff', '#e67e22', '#1abc9c'];
+const pickColor = u => COLORS[[...u].reduce((n, ch) => n + ch.charCodeAt(0), 0) % COLORS.length];
 function start(cfg) {
   sb = createClient(cfg.url, cfg.key);
-  sb.auth.onAuthStateChange((_event, session) => {
-    if (session && session.user) boot(session.user);
-    else { me = null; show('auth'); }
-  });
-  sb.auth.getSession().then(({ data }) => {
-    if (data.session && data.session.user) boot(data.session.user);
-    else show('auth');
-  });
+  const savedId = localStorage.getItem(ME_KEY);
+  if (savedId) resume(savedId); else show('auth');
 }
-async function boot(user) {
-  if (booting || (me && me.id === user.id)) return;
+async function resume(id) {
+  const { data, error } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+  if (error || !data) { localStorage.removeItem(ME_KEY); show('auth'); return; }
+  enter(data);
+}
+function enter(p) {
+  if (booting) return;
   booting = true;
-  const { data: p, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
-  booting = false;
-  if (error) { toast(error.message); show('auth'); return; }
   me = p;
   profiles.set(p.id, p);
+  localStorage.setItem(ME_KEY, p.id);
   show('app');
   $('#meHandle').textContent = '@' + p.username;
-  await sb.from('profiles').update({ online: true, last_seen: new Date().toISOString() }).eq('id', p.id);
-  await loadChats();
+  sb.from('profiles').update({ online: true, last_seen: new Date().toISOString() }).eq('id', p.id);
+  loadChats().finally(() => { booting = false; });
   subscribe();
+}
+async function chooseUsername(raw) {
+  const username = String(raw || '').trim().toLowerCase().replace(/^@/, '');
+  const bad = validUsername(username);
+  if (bad) return toast(bad);
+  if (!sb) return toast('Connect to your Supabase project first');
+  const btn = $('#authBtn');
+  btn.disabled = true;
+  try {
+    const { data: found, error: findError } = await sb.from('profiles').select('*').eq('username', username).limit(1);
+    if (findError) return toast(findError.message);
+    if (found && found.length) { enter(found[0]); return; }
+    const { data, error } = await sb.from('profiles')
+      .insert({ username, name: username, color: pickColor(username), about: '' })
+      .select().single();
+    if (error) {
+      if (/duplicate|unique/i.test(error.message)) {
+        const { data: again } = await sb.from('profiles').select('*').eq('username', username).limit(1);
+        if (again && again.length) { enter(again[0]); return; }
+      }
+      return toast(error.message);
+    }
+    enter(data);
+  } finally {
+    btn.disabled = false;
+  }
 }
 $('#cfgBtn').addEventListener('click', () => {
   const url = $('#cfgUrl').value.trim().replace(/\/$/, '');
@@ -217,37 +237,14 @@ $('#cfgBtn').addEventListener('click', () => {
   localStorage.setItem(KEY, JSON.stringify(cfg));
   start(cfg);
 });
-$('#tabIn').addEventListener('click', () => setMode('signin'));
-$('#tabUp').addEventListener('click', () => setMode('signup'));
-function setMode(m) {
-  mode = m;
-  $('#tabIn').classList.toggle('on', m === 'signin');
-  $('#tabUp').classList.toggle('on', m === 'signup');
-  $('#authBtn').textContent = m === 'signin' ? 'Sign in' : 'Create account';
-}
-$('#authBtn').addEventListener('click', async () => {
-  const username = $('#authUser').value.trim().toLowerCase().replace(/^@/, '');
-  const password = $('#authPass').value;
-  const bad = validUsername(username);
-  if (bad) return toast(bad);
-  if (password.length < 6) return toast('Password needs at least 6 characters');
-  const email = username + '@chatly.app';
-  if (mode === 'signup') {
-    const { data: taken } = await sb.from('profiles').select('id').ilike('username', username).limit(1);
-    if (taken && taken.length) return toast('That @username is taken');
-    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username, name: username } } });
-    if (error) return toast(error.message);
-    if (!data.session) return toast('Email confirmation is on — turn it off in Supabase Auth settings');
-  } else {
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) return toast(error.message);
-  }
-  $('#authPass').value = '';
-});
-$('#logout').addEventListener('click', async () => {
-  if (me) await sb.from('profiles').update({ online: false }).eq('id', me.id);
-  await sb.auth.signOut();
+$('#authBtn').addEventListener('click', () => chooseUsername($('#authUser').value));
+$('#authUser').addEventListener('keydown', e => { if (e.key === 'Enter') chooseUsername(e.target.value); });
+$('#logout').addEventListener('click', () => {
+  if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
+  localStorage.removeItem(ME_KEY);
   me = null; chats = []; msgs = []; activeId = null;
+  document.body.classList.remove('chat-open');
+  $('#authUser').value = '';
   show('auth');
 });
 $('#resetCfg').addEventListener('click', () => {
@@ -263,7 +260,7 @@ window.addEventListener('beforeunload', () => {
 async function loadChats() {
   const { data: c, error } = await sb.from('chats').select('*').order('created_at');
   if (error) { toast(error.message); return; }
-  chats = c || [];
+  chats = (c || []).filter(x => x.a === me.id || x.b === me.id);
   const ids = [...new Set(chats.flatMap(x => [x.a, x.b]))];
   if (ids.length) {
     const { data: p } = await sb.from('profiles').select('*').in('id', ids);
@@ -357,8 +354,9 @@ let searchTimer = null;
 async function doSearchUsers() {
   const q = $('#friendQ').value.trim().toLowerCase().replace(/^@/, '');
   if (!q) { $('#results').innerHTML = ''; return; }
+  const safe = q.replace(/[\\%_]/g, c => '\\' + c);
   const { data, error } = await sb.from('profiles')
-    .select('id,username,name,color,online').ilike('username', '%' + q + '%').limit(8);
+    .select('id,username,name,color,online').ilike('username', '%' + safe + '%').limit(8);
   if (error) return toast(error.message);
   $('#results').innerHTML = (data || []).filter(u => u.id !== me.id).map(u =>
     '<button class="result" data-user="' + u.id + '">' + avatar(u, u.online) +
@@ -379,8 +377,11 @@ $('#results').addEventListener('click', async e => {
   let chat = chats.find(c => (c.a === me.id && c.b === uid) || (c.b === me.id && c.a === uid));
   if (!chat) {
     const { data, error } = await sb.from('chats').insert({ a: me.id, b: uid }).select().single();
-    if (error) return toast(error.message);
-    chat = data;
+    if (error) {
+      const { data: list } = await sb.from('chats').select('*');
+      chat = (list || []).find(c => (c.a === me.id && c.b === uid) || (c.b === me.id && c.a === uid));
+      if (!chat) return toast(error.message);
+    } else chat = data;
   }
   $('#addPanel').hidden = true;
   $('#friendQ').value = '';
@@ -394,6 +395,7 @@ function subscribe() {
   subscribed = true;
   sb.channel('chatly-live')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
+      if (!chats.some(c => c.id === p.new.chat_id)) return;
       if (!msgs.some(x => x.id === p.new.id)) msgs.push(p.new);
       renderList();
       if (p.new.chat_id === activeId) { renderMsgs(); openChat(activeId); }
