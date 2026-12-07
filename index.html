@@ -80,19 +80,6 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 </head>
 <body>
 
-<div id="gate" class="gate">
-  <div class="card">
-    <h1>Chatly</h1>
-    <p>Chat without numbers. One-time connection.</p>
-    <label>Supabase project URL</label>
-    <input id="cfgUrl" placeholder="https://abcdefgh.supabase.co" autocomplete="off">
-    <label>Supabase anon public key</label>
-    <input id="cfgKey" placeholder="eyJhbGciOi..." autocomplete="off">
-    <button class="primary" id="cfgBtn">Connect</button>
-    <div class="hint">Find both in Supabase → Project Settings → API. Use the <b>anon public</b> key, never the service_role key. Run SUPABASE-SETUP.sql first.</div>
-  </div>
-</div>
-
 <div id="auth" class="gate" hidden>
   <div class="card">
     <h1>Chatly</h1>
@@ -155,7 +142,7 @@ function toast(text) {
   toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
 }
 function show(id) {
-  ['gate', 'auth', 'app'].forEach(x => { $('#' + x).hidden = x !== id; });
+  ['auth', 'app'].forEach(x => { $('#' + x).hidden = x !== id; });
 }
 function validUsername(u) {
   if (!/^[a-z]/.test(u)) return 'Start with a letter';
@@ -180,7 +167,8 @@ function unread(c) { return chatMessages(c.id).filter(m => m.sender !== me.id &&
 const ME_KEY = 'chatly.me';
 const COLORS = ['#00a884', '#53bdeb', '#e17076', '#a8d06a', '#f5b638', '#9b6dff', '#e67e22', '#1abc9c'];
 const pickColor = u => COLORS[[...u].reduce((n, ch) => n + ch.charCodeAt(0), 0) % COLORS.length];
-function start(cfg) {
+function start() {
+  const cfg = JSON.parse(localStorage.getItem(KEY) || {"url":"https://abcdefgh.supabase.co","key":"eyJhbGciOi..."});
   sb = createClient(cfg.url, cfg.key);
   const savedId = localStorage.getItem(ME_KEY);
   if (savedId) resume(savedId); else show('auth');
@@ -228,16 +216,8 @@ async function chooseUsername(raw) {
     btn.disabled = false;
   }
 }
-$('#cfgBtn').addEventListener('click', () => {
-  const url = $('#cfgUrl').value.trim().replace(/\/$/, '');
-  const key = $('#cfgKey').value.trim();
-  if (!/^https:\/\/[^.]+\.supabase\.co$/.test(url)) return toast('Enter your Supabase project URL');
-  if (key.length < 30) return toast('Enter the anon public key');
-  const cfg = { url, key };
-  localStorage.setItem(KEY, JSON.stringify(cfg));
-  start(cfg);
-});
 $('#authBtn').addEventListener('click', () => chooseUsername($('#authUser').value));
+
 $('#authUser').addEventListener('keydown', e => { if (e.key === 'Enter') chooseUsername(e.target.value); });
 $('#logout').addEventListener('click', () => {
   if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
@@ -250,7 +230,7 @@ $('#logout').addEventListener('click', () => {
 $('#resetCfg').addEventListener('click', () => {
   localStorage.removeItem(KEY);
   me = null; chats = []; msgs = []; activeId = null;
-  show('gate');
+  show('auth');
 });
 window.addEventListener('beforeunload', () => {
   if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
@@ -415,10 +395,7 @@ function subscribe() {
 }
 
 /* ---------- boot ---------- */
-const saved = localStorage.getItem(KEY);
-if (saved) {
-  try { start(JSON.parse(saved)); } catch (e) { localStorage.removeItem(KEY); show('gate'); }
-} else show('gate');
+start();
 </script>
 </body>
 </html>
