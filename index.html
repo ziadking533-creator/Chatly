@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatly — online</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--bg:#0b141a;--panel:#111b21;--panel2:#202c33;--line:#2a3942;--txt:#e9edef;--muted:#8696a0;--green:#00a884;--out:#005c4b;--in:#202c33;--tick:#53bdeb;--danger:#f15c6d}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+#app{display:grid;grid-template-columns:340px minmax(0,1fr);height:100dvh}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.lhead{display:flex;align-items:center;gap:8px;padding:14px 14px 10px;border-bottom:1px solid var(--line)}
+.brand{flex:1;font-size:19px;font-weight:700}
+.ibtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:18px;color:var(--muted)}
+.ibtn:hover{background:var(--panel2);color:var(--txt)}
+.accent{background:var(--green);color:#06231c;font-weight:700}
+.accent:hover{background:var(--green);color:#06231c}
+#addPanel{padding:10px 12px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.field{display:flex;align-items:center;gap:6px;background:var(--panel);border-radius:9px;padding:7px 10px;margin-bottom:8px}
+.field span{color:var(--muted)}
+.field input,.field textarea{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--txt)}
+.results{display:flex;flex-direction:column;gap:2px;max-height:230px;overflow-y:auto}
+.result{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border-radius:8px;text-align:left}
+.result:hover{background:var(--panel2)}
+.result span{flex:1;min-width:0}
+.result small{display:block;color:var(--muted);font-size:12px}
+.avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;flex:none;font-size:15px;position:relative}
+.avatar .on{position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:#25d366;border:2px solid var(--panel)}
+#chatList{flex:1;overflow-y:auto}
+.crow{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;cursor:pointer}
+.crow:hover{background:var(--panel2)}
+.crow.on{background:var(--panel2)}
+.crow .nm{font-weight:600;font-size:14.5px}
+.crow .pv{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.crow .rt{font-size:11px;color:var(--muted);text-align:right;min-width:44px}
+.badge{display:inline-grid;place-items:center;background:var(--green);color:#06231c;min-width:19px;height:19px;border-radius:10px;font-size:11px;font-weight:700;padding:0 5px;margin-top:4px}
+.foot{padding:10px 12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.foot button{margin-left:auto;font-size:12px}
+#head{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel2);border-bottom:1px solid var(--line);min-height:60px}
+#head .nm{font-weight:600}
+#head .st{font-size:12px;color:var(--muted)}
+#msgs{flex:1;overflow-y:auto;padding:14px 5% 10px;display:flex;flex-direction:column}
+.day{display:flex;justify-content:center;margin:12px 0 8px}
+.day span{background:var(--panel2);color:var(--muted);font-size:11.5px;padding:4px 10px;border-radius:8px}
+.mrow{display:flex;margin:1px 0 8px}
+.mrow.out{justify-content:flex-end}
+.bub{max-width:min(76%,600px);background:var(--in);border-radius:9px;padding:6px 9px 5px;box-shadow:0 1px 1px #0003}
+.mrow.out .bub{background:var(--out);border-top-right-radius:2px}
+.mrow.in .bub{border-top-left-radius:2px}
+.txt{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.8px}
+.meta{display:flex;justify-content:flex-end;gap:4px;font-size:10.5px;color:var(--muted);margin-top:3px}
+.tick{letter-spacing:-2px}
+.tick.read{color:var(--tick)}
+#composer{display:flex;align-items:flex-end;gap:8px;padding:10px 14px;background:var(--panel2);border-top:1px solid var(--line)}
+#input{flex:1;resize:none;max-height:110px;border:0;outline:0;border-radius:10px;background:var(--panel);padding:11px 14px}
+#send{width:42px;height:42px;border-radius:50%;flex:none}
+.gate{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:10;padding:18px}
+.card{width:min(400px,100%);background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 18px 50px #0006}
+.card h1{margin:0;color:var(--green);font-size:32px}
+.card p{margin:4px 0 20px;color:var(--muted)}
+.card label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
+.card input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 12px;outline:0}
+.card button.primary{width:100%;margin-top:18px;padding:12px;border-radius:9px;border:0;background:var(--green);color:#06231c;font-weight:700}
+.card .row{display:flex;gap:8px;margin-top:14px}
+.card .row button{flex:1;padding:9px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--muted);font-size:13px}
+.card .row button.on{border-color:var(--green);color:var(--green);font-weight:600}
+.card .hint{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.6}
+.card .link{display:block;margin-top:12px;padding:0;background:none;border:0;color:var(--muted);font-size:12.5px;text-decoration:underline}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;max-width:86vw;text-align:center;font-size:13.5px}
+@media(min-width:701px){.back{display:none}}
+@media(max-width:700px){#app{grid-template-columns:1fr}aside{position:fixed;inset:0;z-index:2}main{position:fixed;inset:0;z-index:3;transform:translateX(100%);transition:transform .18s}body.chat-open main{transform:none}body.chat-open aside{display:none}#head .back{display:grid}}
+</style>
+</head>
+<body>
+
+<div id="gate" class="gate">
+  <div class="card">
+    <h1>Chatly</h1>
+    <p>Chat without numbers. One-time connection.</p>
+    <label>Supabase project URL</label>
+    <input id="cfgUrl" placeholder="https://abcdefgh.supabase.co" autocomplete="off">
+    <label>Supabase anon public key</label>
+    <input id="cfgKey" placeholder="eyJhbGciOi..." autocomplete="off">
+    <button class="primary" id="cfgBtn">Connect</button>
+    <div class="hint">Find both in Supabase → Project Settings → API. Use the <b>anon public</b> key, never the service_role key. Run SUPABASE-SETUP.sql first.</div>
+  </div>
+</div>
+
+<div id="auth" class="gate" hidden>
+  <div class="card">
+    <h1>Chatly</h1>
+    <p>Sign in with your username.</p>
+    <div class="row">
+      <button id="tabIn" class="on">Sign in</button>
+      <button id="tabUp">Create account</button>
+    </div>
+    <label>Username</label>
+    <input id="authUser" placeholder="@username" autocomplete="username">
+    <label>Password</label>
+    <input id="authPass" type="password" placeholder="at least 6 characters" autocomplete="current-password">
+    <button class="primary" id="authBtn">Sign in</button>
+    <div class="hint">Usernames are unique and lowercase. A hidden email alias is used only for account storage.</div>
+    <button class="link" id="resetCfg">Use a different Supabase project</button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <aside>
+    <div class="lhead">
+      <div class="brand">Chatly</div>
+      <button class="ibtn accent" id="addBtn" aria-label="Add friend by username">＋</button>
+    </div>
+    <div id="addPanel" hidden>
+      <div class="field"><span>@</span><input id="friendQ" placeholder="username" autocomplete="off"><button class="ibtn" id="friendGo" aria-label="Search">⌕</button></div>
+      <div class="results" id="results"></div>
+    </div>
+    <div id="chatList"></div>
+    <div class="foot"><span id="meHandle"></span><button id="logout">Log out</button></div>
+  </aside>
+  <main>
+    <header id="head"></header>
+    <div id="msgs"></div>
+    <footer id="composer">
+      <textarea id="input" rows="1" placeholder="Type a message"></textarea>
+      <button class="ibtn accent" id="send" aria-label="Send">➤</button>
+    </footer>
+  </main>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const $ = s => document.querySelector(s);
+const KEY = 'chatly.online.config';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const initials = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const hhmm = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const dayLabel = ts => {
+  const d = new Date(ts), n = new Date(), y = new Date(Date.now() - 864e5);
+  if (d.toDateString() === n.toDateString()) return 'Today';
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+};
+
+let sb = null, me = null, profiles = new Map(), chats = [], msgs = [], activeId = null;
+let mode = 'signin', subscribed = false, booting = false, toastTimer = null;
+
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+}
+function show(id) {
+  ['gate', 'auth', 'app'].forEach(x => { $('#' + x).hidden = x !== id; });
+}
+function validUsername(u) {
+  if (!/^[a-z]/.test(u)) return 'Start with a letter';
+  if (!/^[a-z0-9._]{3,20}$/.test(u)) return '3–20 chars: a–z, 0–9, dot, underscore';
+  if (u.startsWith('.') || u.endsWith('.') || u.includes('..')) return 'No leading, trailing or double dots';
+  if (['admin', 'support', 'help', 'me', 'you', 'chatly', 'root'].includes(u)) return 'That username is reserved';
+  return '';
+}
+function avatar(user, online) {
+  return '<div class="avatar" style="background:' + esc(user.color || '#00a884') + '">' + esc(initials(user.name || user.username)) +
+    (online ? '<i class="on"></i>' : '') + '</div>';
+}
+function partner(c) {
+  const id = c.a === me.id ? c.b : c.a;
+  return profiles.get(id) || { id, name: 'User', username: 'user', color: '#607d8b', online: false };
+}
+function chatMessages(id) { return msgs.filter(m => m.chat_id === id); }
+function lastMessage(c) { const a = chatMessages(c.id); return a[a.length - 1]; }
+function unread(c) { return chatMessages(c.id).filter(m => m.sender !== me.id && !m.read_at).length; }
+
+/* ---------- connection + auth ---------- */
+function start(cfg) {
+  sb = createClient(cfg.url, cfg.key);
+  sb.auth.onAuthStateChange((_event, session) => {
+    if (session && session.user) boot(session.user);
+    else { me = null; show('auth'); }
+  });
+  sb.auth.getSession().then(({ data }) => {
+    if (data.session && data.session.user) boot(data.session.user);
+    else show('auth');
+  });
+}
+async function boot(user) {
+  if (booting || (me && me.id === user.id)) return;
+  booting = true;
+  const { data: p, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
+  booting = false;
+  if (error) { toast(error.message); show('auth'); return; }
+  me = p;
+  profiles.set(p.id, p);
+  show('app');
+  $('#meHandle').textContent = '@' + p.username;
+  await sb.from('profiles').update({ online: true, last_seen: new Date().toISOString() }).eq('id', p.id);
+  await loadChats();
+  subscribe();
+}
+$('#cfgBtn').addEventListener('click', () => {
+  const url = $('#cfgUrl').value.trim().replace(/\/$/, '');
+  const key = $('#cfgKey').value.trim();
+  if (!/^https:\/\/[^.]+\.supabase\.co$/.test(url)) return toast('Enter your Supabase project URL');
+  if (key.length < 30) return toast('Enter the anon public key');
+  const cfg = { url, key };
+  localStorage.setItem(KEY, JSON.stringify(cfg));
+  start(cfg);
+});
+$('#tabIn').addEventListener('click', () => setMode('signin'));
+$('#tabUp').addEventListener('click', () => setMode('signup'));
+function setMode(m) {
+  mode = m;
+  $('#tabIn').classList.toggle('on', m === 'signin');
+  $('#tabUp').classList.toggle('on', m === 'signup');
+  $('#authBtn').textContent = m === 'signin' ? 'Sign in' : 'Create account';
+}
+$('#authBtn').addEventListener('click', async () => {
+  const username = $('#authUser').value.trim().toLowerCase().replace(/^@/, '');
+  const password = $('#authPass').value;
+  const bad = validUsername(username);
+  if (bad) return toast(bad);
+  if (password.length < 6) return toast('Password needs at least 6 characters');
+  const email = username + '@chatly.app';
+  if (mode === 'signup') {
+    const { data: taken } = await sb.from('profiles').select('id').ilike('username', username).limit(1);
+    if (taken && taken.length) return toast('That @username is taken');
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username, name: username } } });
+    if (error) return toast(error.message);
+    if (!data.session) return toast('Email confirmation is on — turn it off in Supabase Auth settings');
+  } else {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return toast(error.message);
+  }
+  $('#authPass').value = '';
+});
+$('#logout').addEventListener('click', async () => {
+  if (me) await sb.from('profiles').update({ online: false }).eq('id', me.id);
+  await sb.auth.signOut();
+  me = null; chats = []; msgs = []; activeId = null;
+  show('auth');
+});
+$('#resetCfg').addEventListener('click', () => {
+  localStorage.removeItem(KEY);
+  me = null; chats = []; msgs = []; activeId = null;
+  show('gate');
+});
+window.addEventListener('beforeunload', () => {
+  if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
+});
+
+/* ---------- data ---------- */
+async function loadChats() {
+  const { data: c, error } = await sb.from('chats').select('*').order('created_at');
+  if (error) { toast(error.message); return; }
+  chats = c || [];
+  const ids = [...new Set(chats.flatMap(x => [x.a, x.b]))];
+  if (ids.length) {
+    const { data: p } = await sb.from('profiles').select('*').in('id', ids);
+    (p || []).forEach(x => profiles.set(x.id, x));
+  }
+  const chatIds = chats.map(x => x.id);
+  if (chatIds.length) {
+    const { data: m } = await sb.from('messages').select('*').in('chat_id', chatIds).order('created_at');
+    msgs = m || [];
+  } else msgs = [];
+  renderList();
+  if (activeId && chats.some(x => x.id === activeId)) renderMsgs();
+  else { activeId = null; $('#head').innerHTML = '<div class="nm">Select a chat</div>'; $('#msgs').innerHTML = '<div class="day"><span>Your messages appear here</span></div>'; }
+}
+function renderList() {
+  if (!me) return;
+  const rows = chats.map(c => ({ c, u: partner(c), last: lastMessage(c), n: unread(c) }))
+    .sort((x, y) => ((y.last ? Date.parse(y.last.created_at) : 0) - (x.last ? Date.parse(x.last.created_at) : 0)));
+  $('#chatList').innerHTML = rows.length ? rows.map(({ c, u, last, n }) =>
+    '<div class="crow ' + (c.id === activeId ? 'on' : '') + '" data-id="' + c.id + '">' +
+      avatar(u, u.online) +
+      '<div><div class="nm">@' + esc(u.username) + '</div><div class="pv">' + esc(last ? last.body : 'Say hi 👋') + '</div></div>' +
+      '<div class="rt">' + (last ? hhmm(new Date(last.created_at)) : '') + (n ? '<div><span class="badge">' + n + '</span></div>' : '') + '</div>' +
+    '</div>').join('') : '<div class="day"><span>No chats yet. Tap ＋ to add a friend by @username.</span></div>';
+}
+function renderHead() {
+  if (!activeId) return;
+  const c = chats.find(x => x.id === activeId);
+  if (!c) return;
+  const u = partner(c);
+  $('#head').innerHTML = '<button class="ibtn back" aria-label="Back">←</button>' + avatar(u, u.online) +
+    '<div><div class="nm">@' + esc(u.username) + '</div><div class="st">' + (u.online ? 'online' : 'offline') + '</div></div>';
+  $('.back').onclick = () => document.body.classList.remove('chat-open');
+}
+function renderMsgs() {
+  if (!activeId) return;
+  let html = '', day = '';
+  chatMessages(activeId).forEach(m => {
+    const key = new Date(m.created_at).toDateString();
+    if (key !== day) { day = key; html += '<div class="day"><span>' + dayLabel(m.created_at) + '</span></div>'; }
+    const out = m.sender === me.id;
+    html += '<div class="mrow ' + (out ? 'out' : 'in') + '"><div class="bub"><span class="txt">' + esc(m.body) + '</span>' +
+      '<div class="meta">' + hhmm(new Date(m.created_at)) +
+      (out ? '<span class="tick ' + (m.read_at ? 'read' : '') + '">' + (m.read_at ? '✓✓' : '✓') + '</span>' : '') +
+      '</div></div></div>';
+  });
+  $('#msgs').innerHTML = html || '<div class="day"><span>Say hi 👋</span></div>';
+  $('#msgs').scrollTop = $('#msgs').scrollHeight;
+}
+async function openChat(id) {
+  activeId = id;
+  document.body.classList.add('chat-open');
+  renderList(); renderHead(); renderMsgs();
+  const { error } = await sb.from('messages')
+    .update({ read_at: new Date().toISOString() })
+    .eq('chat_id', id).neq('sender', me.id).is('read_at', null);
+  if (!error) {
+    msgs.forEach(m => { if (m.chat_id === id && m.sender !== me.id && !m.read_at) m.read_at = new Date().toISOString(); });
+    renderList();
+  }
+}
+$('#chatList').addEventListener('click', e => {
+  const row = e.target.closest('.crow');
+  if (row) openChat(row.dataset.id);
+});
+
+/* ---------- send ---------- */
+async function send() {
+  const body = $('#input').value.trim();
+  if (!body || !activeId) return;
+  $('#input').value = '';
+  const { data, error } = await sb.from('messages')
+    .insert({ chat_id: activeId, sender: me.id, body })
+    .select().single();
+  if (error) { toast(error.message); $('#input').value = body; return; }
+  if (!msgs.some(x => x.id === data.id)) msgs.push(data);
+  renderMsgs(); renderList();
+}
+$('#send').addEventListener('click', send);
+$('#input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+
+/* ---------- add friend by username ---------- */
+$('#addBtn').addEventListener('click', () => {
+  const p = $('#addPanel');
+  p.hidden = !p.hidden;
+  if (!p.hidden) $('#friendQ').focus();
+});
+let searchTimer = null;
+async function doSearchUsers() {
+  const q = $('#friendQ').value.trim().toLowerCase().replace(/^@/, '');
+  if (!q) { $('#results').innerHTML = ''; return; }
+  const { data, error } = await sb.from('profiles')
+    .select('id,username,name,color,online').ilike('username', '%' + q + '%').limit(8);
+  if (error) return toast(error.message);
+  $('#results').innerHTML = (data || []).filter(u => u.id !== me.id).map(u =>
+    '<button class="result" data-user="' + u.id + '">' + avatar(u, u.online) +
+    '<span>' + esc(u.name) + '<small>@' + esc(u.username) + '</small></span><b>＋</b></button>').join('') ||
+    '<div class="day"><span>No user @' + esc(q) + '</span></div>';
+}
+$('#friendGo').addEventListener('click', doSearchUsers);
+$('#friendQ').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(doSearchUsers, 150);
+});
+$('#friendQ').addEventListener('keydown', e => { if (e.key === 'Enter') doSearchUsers(); });
+$('#results').addEventListener('click', async e => {
+  const b = e.target.closest('[data-user]');
+  if (!b) return;
+  const uid = b.dataset.user;
+  if (uid === me.id) return toast('That is you');
+  let chat = chats.find(c => (c.a === me.id && c.b === uid) || (c.b === me.id && c.a === uid));
+  if (!chat) {
+    const { data, error } = await sb.from('chats').insert({ a: me.id, b: uid }).select().single();
+    if (error) return toast(error.message);
+    chat = data;
+  }
+  $('#addPanel').hidden = true;
+  $('#friendQ').value = '';
+  await loadChats();
+  openChat(chat.id);
+});
+
+/* ---------- realtime ---------- */
+function subscribe() {
+  if (subscribed || !sb) return;
+  subscribed = true;
+  sb.channel('chatly-live')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
+      if (!msgs.some(x => x.id === p.new.id)) msgs.push(p.new);
+      renderList();
+      if (p.new.chat_id === activeId) { renderMsgs(); openChat(activeId); }
+    })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, p => {
+      const i = msgs.findIndex(x => x.id === p.new.id);
+      if (i >= 0) msgs[i] = p.new;
+      renderList();
+      if (activeId) renderMsgs();
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chats' }, () => loadChats())
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, p => {
+      profiles.set(p.new.id, p.new);
+      renderList(); renderHead();
+    })
+    .subscribe();
+}
+
+/* ---------- boot ---------- */
+const saved = localStorage.getItem(KEY);
+if (saved) {
+  try { start(JSON.parse(saved)); } catch (e) { localStorage.removeItem(KEY); show('gate'); }
+} else show('gate');
+</script>
+</body>
+</html>
