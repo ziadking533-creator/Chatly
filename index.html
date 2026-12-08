@@ -80,7 +80,7 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 </head>
 <body>
 
-<div id="auth" class="gate" hidden>
+<div id="auth" class="gate">
   <div class="card">
     <h1>Chatly</h1>
     <p>Choose your username.</p>
@@ -168,8 +168,21 @@ const ME_KEY = 'chatly.me';
 const COLORS = ['#00a884', '#53bdeb', '#e17076', '#a8d06a', '#f5b638', '#9b6dff', '#e67e22', '#1abc9c'];
 const pickColor = u => COLORS[[...u].reduce((n, ch) => n + ch.charCodeAt(0), 0) % COLORS.length];
 function start() {
-  const cfg = JSON.parse(localStorage.getItem(KEY) || {"url":"https://abcdefgh.supabase.co","key":"eyJhbGciOi..."});
-  sb = createClient(cfg.url, cfg.key);
+  let cfg = { url: 'https://abcdefgh.supabase.co', key: 'eyJhbGciOi...' };
+  try {
+    const savedCfg = localStorage.getItem(KEY);
+    if (savedCfg) cfg = JSON.parse(savedCfg);
+  } catch (_) {
+    localStorage.removeItem(KEY);
+  }
+  try {
+    sb = createClient(cfg.url, cfg.key);
+  } catch (_) {
+    sb = null;
+    show('auth');
+    toast('Supabase connection is not configured correctly');
+    return;
+  }
   const savedId = localStorage.getItem(ME_KEY);
   if (savedId) resume(savedId); else show('auth');
 }
