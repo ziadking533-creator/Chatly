@@ -102,6 +102,19 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 .edit-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
 .edit-actions button{font-size:12.5px;padding:5px 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);cursor:pointer}
 .edit-actions button.save{background:var(--green);color:#06231c;font-weight:700;border:0}
+.auth-tabs{display:flex;gap:8px;margin:14px 0 4px}
+.auth-tabs button{flex:1;padding:9px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-weight:600;cursor:pointer}
+.auth-tabs button.on{background:var(--green);color:#06231c;border-color:var(--green)}
+.pw-row{display:flex;gap:6px}
+.pw-row input{flex:1}
+.pw-eye{width:auto;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--muted);cursor:pointer;font-size:12px}
+.strength{height:6px;border-radius:3px;background:var(--panel);margin-top:10px;overflow:hidden}
+.strength i{display:block;height:100%;width:0;background:var(--danger);transition:width .2s}
+.pw-rules{list-style:none;margin:8px 0 0;padding:0;font-size:12px;color:var(--muted)}
+.pw-rules li.ok{color:#3ddc84}
+.pw-rules li::before{content:'○ '}
+.pw-rules li.ok::before{content:'✓ '}
+@media(hover:none){.ctx-dot{opacity:1;width:30px;height:30px;font-size:17px;background:#000a}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;max-width:86vw;text-align:center;font-size:13.5px}
 @media(min-width:701px){.back{display:none}}
 @media(max-width:700px){#app{grid-template-columns:1fr}aside{position:fixed;inset:0;z-index:2}main{position:fixed;inset:0;z-index:3;transform:translateX(100%);transition:transform .18s}body.chat-open main{transform:none}body.chat-open aside{display:none}#head .back{display:grid}}
@@ -112,12 +125,29 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 <div id="auth" class="gate">
   <div class="card">
     <h1>Chatly</h1>
-    <p>Choose your username.</p>
+    <p>Chat with a username — no phone number.</p>
+    <div class="auth-tabs">
+      <button type="button" id="tabCreate" class="on">Create account</button>
+      <button type="button" id="tabLogin">Log in</button>
+    </div>
     <label>Username</label>
     <input id="authUser" placeholder="@username" autocomplete="off">
-    <button class="primary" id="authBtn">Continue</button>
-    <div class="hint">No email, no password — your username is your login on this browser. Tip: keep the link private, because anyone who types your @username can open that account.</div>
-    <button class="link" id="resetCfg">Use a different Supabase project</button>
+    <label>Password</label>
+    <div class="pw-row"><input id="authPass" type="password" placeholder="••••••••••" autocomplete="off"><button type="button" class="pw-eye" id="pwEye">Show</button></div>
+    <div id="createOnly">
+      <label>Confirm password</label>
+      <div class="pw-row"><input id="authPass2" type="password" placeholder="••••••••••" autocomplete="off"></div>
+      <div class="strength"><i id="pwBar"></i></div>
+      <ul class="pw-rules" id="pwRules">
+        <li data-r="len">At least 10 characters</li>
+        <li data-r="lower">Lowercase letter</li>
+        <li data-r="upper">Uppercase letter</li>
+        <li data-r="digit">Number</li>
+        <li data-r="symbol">Symbol (!@#$…)</li>
+      </ul>
+    </div>
+    <button class="primary" id="authBtn">Create account</button>
+    <div class="hint" id="authHint">Your username is unique — nobody else can register it. Passwords are hashed securely by Supabase Auth; they are never stored in plain text.</div>
   </div>
 </div>
 
@@ -219,7 +249,12 @@ function start() {
     return;
   }
   const savedId = localStorage.getItem(ME_KEY);
-  if (savedId) resume(savedId); else show('auth');
+  if (savedId) {
+    sb.auth.getSession().then(({ data }) => {
+      if (data && data.session) resume(savedId);
+      else { localStorage.removeItem(ME_KEY); show('auth'); }
+    }).catch(() => show('auth'));
+  } else show('auth');
 }
 async function resume(id) {
   const { data, error } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
@@ -238,34 +273,84 @@ function enter(p) {
   loadChats().finally(() => { booting = false; });
   subscribe();
 }
-async function chooseUsername(raw) {
-  const username = String(raw || '').trim().toLowerCase().replace(/^@/, '');
+let authMode = 'create';
+function setAuthMode(mode) {
+  authMode = mode;
+  $('#tabCreate').classList.toggle('on', mode === 'create');
+  $('#tabLogin').classList.toggle('on', mode === 'login');
+  $('#createOnly').hidden = mode !== 'create';
+  $('#authBtn').textContent = mode === 'create' ? 'Create account' : 'Log in';
+  updatePwRules();
+}
+function pwChecks(pw) {
+  return { len: pw.length >= 10, lower: /[a-z]/.test(pw), upper: /[A-Z]/.test(pw), digit: /\d/.test(pw), symbol: /[^A-Za-z0-9]/.test(pw) };
+}
+function updatePwRules() {
+  const pw = ($('#authPass') && $('#authPass').value) || '';
+  const c = pwChecks(pw);
+  document.querySelectorAll('#pwRules li').forEach(li => li.classList.toggle('ok', !!c[li.dataset.r]));
+  const score = Object.values(c).filter(Boolean).length;
+  const bar = $('#pwBar');
+  if (bar) { bar.style.width = (score * 20) + '%'; bar.style.background = score <= 2 ? '#f15c6d' : score === 3 ? '#f5b638' : score === 4 ? '#a8d06a' : '#00a884'; }
+}
+async function submitAuth() {
+  const username = String($('#authUser').value || '').trim().toLowerCase().replace(/^@/, '');
   const bad = validUsername(username);
   if (bad) return toast(bad);
-  if (!sb) return toast('Connect to your Supabase project first');
-  const btn = $('#authBtn');
-  btn.disabled = true;
+  const pw = $('#authPass').value || '';
+  if (authMode === 'create') {
+    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password is not strong enough — see checklist');
+    if (pw !== $('#authPass2').value) return toast('Passwords do not match');
+    return createAccount(username, pw);
+  }
+  if (!pw) return toast('Enter your password');
+  return loginAccount(username, pw);
+}
+async function createAccount(username, pw) {
+  if (!sb) return toast('Connection not ready');
+  const btn = $('#authBtn'); btn.disabled = true;
   try {
-    const { data: found, error: findError } = await sb.from('profiles').select('*').eq('username', username).limit(1);
-    if (findError) return toast(findError.message);
-    if (found && found.length) { enter(found[0]); return; }
-    const { data, error } = await sb.from('profiles')
-      .insert({ username, name: username, color: pickColor(username), about: '' })
-      .select().single();
+    const { data: existing } = await sb.from('profiles').select('id').eq('username', username).limit(1);
+    if (existing && existing.length) return toast('@' + username + ' is already taken');
+    const { data, error } = await sb.auth.signUp({ email: username + '@chatly.local', password: pw });
     if (error) {
-      if (/duplicate|unique/i.test(error.message)) {
-        const { data: again } = await sb.from('profiles').select('*').eq('username', username).limit(1);
-        if (again && again.length) { enter(again[0]); return; }
-      }
+      if (/already|registered|exists/i.test(error.message)) return toast('@' + username + ' is already taken');
       return toast(error.message);
     }
-    enter(data);
-  } finally {
-    btn.disabled = false;
-  }
+    if (!data.session) return toast('Account created — now log in');
+    const { data: prof, error: perr } = await sb.from('profiles')
+      .insert({ username, name: username, color: pickColor(username), about: '' })
+      .select().single();
+    if (perr) {
+      if (/duplicate|unique/i.test(perr.message)) return toast('@' + username + ' is already taken');
+      return toast(perr.message);
+    }
+    enter(prof);
+  } finally { btn.disabled = false; }
 }
-$('#authBtn').addEventListener('click', () => chooseUsername($('#authUser').value));
-$('#authUser').addEventListener('keydown', e => { if (e.key === 'Enter') chooseUsername(e.target.value); });
+async function loginAccount(username, pw) {
+  if (!sb) return toast('Connection not ready');
+  const btn = $('#authBtn'); btn.disabled = true;
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email: username + '@chatly.local', password: pw });
+    if (error) return toast('Wrong username or password');
+    const { data: profs } = await sb.from('profiles').select('*').eq('username', username).limit(1);
+    if (!profs || !profs.length) { await sb.auth.signOut(); return toast('Account not found — create it first'); }
+    enter(profs[0]);
+  } finally { btn.disabled = false; }
+}
+$('#tabCreate').addEventListener('click', () => setAuthMode('create'));
+$('#tabLogin').addEventListener('click', () => setAuthMode('login'));
+$('#authPass').addEventListener('input', updatePwRules);
+$('#pwEye').addEventListener('click', () => {
+  const show = $('#authPass').type === 'password';
+  $('#authPass').type = show ? 'text' : 'password';
+  const p2 = $('#authPass2'); if (p2) p2.type = show ? 'text' : 'password';
+  $('#pwEye').textContent = show ? 'Hide' : 'Show';
+});
+$('#authBtn').addEventListener('click', submitAuth);
+['authUser', 'authPass', 'authPass2'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); }); });
+setAuthMode('create');
 $('#logout').addEventListener('click', () => {
   if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
   localStorage.removeItem(ME_KEY);
