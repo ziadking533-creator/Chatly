@@ -73,6 +73,35 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 .card .row button.on{border-color:var(--green);color:var(--green);font-weight:600}
 .card .hint{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.6}
 .card .link{display:block;margin-top:12px;padding:0;background:none;border:0;color:var(--muted);font-size:12.5px;text-decoration:underline}
+.quote{border-left:3px solid var(--green);background:#0003;border-radius:6px;padding:5px 8px;margin-bottom:5px;font-size:12.5px}
+.quote b{display:block;color:var(--green);font-size:12px}
+.quote span{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+.meta .edited{color:var(--muted);font-style:italic;margin-right:4px}
+.att-img{display:block;max-width:260px;width:100%;height:auto;border-radius:8px;margin-bottom:5px}
+.att-file{display:inline-flex;gap:8px;align-items:center;background:#0004;border:1px solid var(--line);border-radius:9px;padding:8px 10px;color:var(--txt);text-decoration:none;margin-bottom:5px;font-size:13px}
+.bub{position:relative}
+.ctx-dot{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;background:#0008;color:#fff;display:grid;place-items:center;font-size:13px;opacity:0;transition:opacity .15s;z-index:2;border:0}
+.mrow:hover .ctx-dot{opacity:1}
+@media(hover:none){.ctx-dot{opacity:.75}}
+#ctxMenu{position:fixed;z-index:60;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:5px;min-width:190px;box-shadow:0 14px 40px #000a}
+.ctx-item{display:flex;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:8px;font-size:14px;background:none;border:0;color:var(--txt);cursor:pointer}
+.ctx-item:hover{background:var(--panel)}
+.ctx-item.danger{color:var(--danger)}
+#composerAll{background:var(--panel2);border-top:1px solid var(--line);position:relative}
+#composerAll #composer{border-top:0}
+#attachMenu{position:absolute;left:54px;bottom:66px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 14px 40px #000a;z-index:40;min-width:170px}
+#attachMenu button{display:flex;gap:10px;width:100%;text-align:left;padding:10px 11px;border-radius:8px;background:none;border:0;color:var(--txt);font-size:14px;cursor:pointer}
+#attachMenu button:hover{background:var(--panel)}
+#attachPreview{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
+#attachPreview img{width:44px;height:44px;object-fit:cover;border-radius:8px}
+#attachPreview .rm{margin-left:auto}
+#replyBar{display:flex;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+#replyBar .q{border-left:3px solid var(--green);padding-left:8px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#replyBar .q b{color:var(--green)}
+.edit-box{width:100%;min-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:6px 8px;resize:vertical;font:inherit}
+.edit-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
+.edit-actions button{font-size:12.5px;padding:5px 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);cursor:pointer}
+.edit-actions button.save{background:var(--green);color:#06231c;font-weight:700;border:0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;max-width:86vw;text-align:center;font-size:13.5px}
 @media(min-width:701px){.back{display:none}}
 @media(max-width:700px){#app{grid-template-columns:1fr}aside{position:fixed;inset:0;z-index:2}main{position:fixed;inset:0;z-index:3;transform:translateX(100%);transition:transform .18s}body.chat-open main{transform:none}body.chat-open aside{display:none}#head .back{display:grid}}
@@ -108,12 +137,24 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
   <main>
     <header id="head"></header>
     <div id="msgs"></div>
-    <footer id="composer">
-      <textarea id="input" rows="1" placeholder="Type a message"></textarea>
-      <button class="ibtn accent" id="send" aria-label="Send">➤</button>
-    </footer>
+    <div id="composerAll">
+      <div id="replyBar" hidden><div class="q" id="replyText"></div><button class="ibtn" id="replyCancel" aria-label="Cancel reply">✕</button></div>
+      <div id="attachPreview" hidden></div>
+      <footer id="composer">
+        <button class="ibtn" id="attachBtn" aria-label="Attach">＋</button>
+        <textarea id="input" rows="1" placeholder="Type a message"></textarea>
+        <button class="ibtn accent" id="send" aria-label="Send">➤</button>
+      </footer>
+      <div id="attachMenu" hidden>
+        <button data-att="photo">🖼 Photo</button>
+        <button data-att="file">📄 Document</button>
+      </div>
+      <input type="file" id="filePhoto" accept="image/*" hidden>
+      <input type="file" id="fileAny" hidden>
+    </div>
   </main>
 </div>
+<div id="ctxMenu" hidden></div>
 <div id="toast" class="toast" hidden></div>
 
 <script type="module">
@@ -168,13 +209,7 @@ const ME_KEY = 'chatly.me';
 const COLORS = ['#00a884', '#53bdeb', '#e17076', '#a8d06a', '#f5b638', '#9b6dff', '#e67e22', '#1abc9c'];
 const pickColor = u => COLORS[[...u].reduce((n, ch) => n + ch.charCodeAt(0), 0) % COLORS.length];
 function start() {
-  let cfg = { url: 'https://izcxxzuwyrqitxnjvouh.supabase.co', key: 'sb_publishable_LHU3G3lsShozvdyWiQd57g_8FEgQCmZ' };
-  try {
-    const savedCfg = localStorage.getItem(KEY);
-    
-  } catch (_) {
-    localStorage.removeItem(KEY);
-  }
+  const cfg = { url: 'https://izcxxzuwyrqitxnjvouh.supabase.co', key: 'sb_publishable_LHU3G3lsShozvdyWiQd57g_8FEgQCmZ' };
   try {
     sb = createClient(cfg.url, cfg.key);
   } catch (_) {
@@ -230,7 +265,6 @@ async function chooseUsername(raw) {
   }
 }
 $('#authBtn').addEventListener('click', () => chooseUsername($('#authUser').value));
-
 $('#authUser').addEventListener('keydown', e => { if (e.key === 'Enter') chooseUsername(e.target.value); });
 $('#logout').addEventListener('click', () => {
   if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
@@ -249,8 +283,204 @@ window.addEventListener('beforeunload', () => {
   if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
 });
 
+/* ---------- message features: reply / edit / delete / attach ---------- */
+let hiddenIds = new Set(), hiddenLoadedFor = null;
+let editingId = null, replyTo = null, attachPending = null;
+function loadHidden() {
+  if (!me || hiddenLoadedFor === me.id) return;
+  hiddenLoadedFor = me.id;
+  try { hiddenIds = new Set(JSON.parse(localStorage.getItem('chatly.hidden.' + me.id) || '[]')); } catch (_) { hiddenIds = new Set(); }
+}
+function saveHidden() { try { localStorage.setItem('chatly.hidden.' + me.id, JSON.stringify([...hiddenIds])); } catch (_) {} }
+function parseMsg(m) {
+  const base = { type: (m.kind === 'file' ? 'file' : 'text'), text: m.body || '', reply: null, edited: false, file: null };
+  if (m.body && m.body.startsWith('{')) {
+    try {
+      const p = JSON.parse(m.body);
+      if (p && p.t) return { type: p.t, text: p.body || '', reply: p.reply || null, edited: !!p.edited, file: p.file || null };
+    } catch (_) {}
+  }
+  return base;
+}
+function encodeMsg(p) {
+  if (p.type === 'text' && !p.reply && !p.edited) return p.text || '';
+  return JSON.stringify({ t: p.type, body: p.text || '', reply: p.reply || null, edited: !!p.edited, file: p.file || null });
+}
+function plainText(m) {
+  const p = parseMsg(m);
+  if (p.type === 'file') return p.file ? ('📎 ' + (p.file.name || 'Attachment')) : '📎 Attachment';
+  return p.text || '';
+}
+function snippetOf(m) { const t = plainText(m).replace(/\s+/g, ' ').trim(); return t.length > 80 ? t.slice(0, 80) + '…' : t; }
+function authorName(id) { const u = profiles.get(id); return u ? '@' + u.username : '@user'; }
+function msgById(id) { return msgs.find(x => x.id === id); }
+function renderReplyBar() {
+  const bar = $('#replyBar'); if (!bar) return;
+  bar.hidden = !replyTo;
+  if (replyTo) $('#replyText').textContent = replyTo.author + ': ' + replyTo.snippet;
+}
+function setReply(m) {
+  replyTo = m ? { id: m.id, author: authorName(m.sender), snippet: snippetOf(m) } : null;
+  renderReplyBar();
+  if (m) { const inp = $('#input'); if (inp) inp.focus(); }
+}
+if ($('#replyCancel')) $('#replyCancel').addEventListener('click', () => setReply(null));
+
+const ctxMenuEl = $('#ctxMenu');
+function closeCtx() { if (ctxMenuEl) ctxMenuEl.hidden = true; }
+function hideAttachMenu() { const el = $('#attachMenu'); if (el) el.hidden = true; }
+function openCtx(x, y, items) {
+  if (!ctxMenuEl) return;
+  ctxMenuEl.innerHTML = '';
+  items.forEach(it => {
+    const b = document.createElement('button');
+    b.className = 'ctx-item' + (it.danger ? ' danger' : '');
+    b.textContent = (it.icon ? it.icon + ' ' : '') + it.label;
+    b.addEventListener('click', ev => { ev.stopPropagation(); closeCtx(); it.fn(); });
+    ctxMenuEl.appendChild(b);
+  });
+  ctxMenuEl.hidden = false;
+  const w = ctxMenuEl.offsetWidth || 200, h = ctxMenuEl.offsetHeight || 160;
+  ctxMenuEl.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  ctxMenuEl.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+}
+document.addEventListener('click', e => { if (ctxMenuEl && !ctxMenuEl.hidden && !ctxMenuEl.contains(e.target)) closeCtx(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCtx(); hideAttachMenu(); } });
+window.addEventListener('blur', closeCtx);
+
+function msgMenuItems(m) {
+  const own = me && m.sender === me.id;
+  const items = [
+    { label: 'Reply', icon: '↩', fn: () => setReply(m) },
+    { label: 'Copy', icon: '⧉', fn: () => { const t = parseMsg(m).text || plainText(m); if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast('Copied')).catch(() => toast(t)); else toast(t); } },
+  ];
+  if (own) {
+    items.push({ label: 'Edit', icon: '✎', fn: () => startEdit(m.id) });
+    items.push({ label: 'Delete', icon: '✕', danger: true, fn: () => deleteMsg(m, true) });
+  } else {
+    items.push({ label: 'Delete for me', icon: '✕', danger: true, fn: () => deleteMsg(m, false) });
+  }
+  return items;
+}
+$('#msgs').addEventListener('contextmenu', e => {
+  const row = e.target.closest('.mrow'); if (!row || !me) return;
+  const m = msgById(row.dataset.mid); if (!m) return;
+  e.preventDefault(); openCtx(e.clientX, e.clientY, msgMenuItems(m));
+});
+$('#chatList').addEventListener('contextmenu', e => {
+  const row = e.target.closest('.crow'); if (!row || !me) return;
+  e.preventDefault();
+  const id = row.dataset.id;
+  if (!chats.some(x => x.id === id)) return;
+  openCtx(e.clientX, e.clientY, [
+    { label: 'Open chat', icon: '➤', fn: () => openChat(id) },
+    { label: 'Delete chat', icon: '✕', danger: true, fn: () => deleteChat(id) },
+  ]);
+});
+$('#msgs').addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]'); if (!btn || !me) return;
+  const row = e.target.closest('.mrow'); if (!row) return;
+  const m = msgById(row.dataset.mid); if (!m) return;
+  if (btn.dataset.act === 'menu') { const r = btn.getBoundingClientRect(); openCtx(r.left - 170, r.bottom + 4, msgMenuItems(m)); }
+  if (btn.dataset.act === 'save') saveEdit(m.id);
+  if (btn.dataset.act === 'cancel') cancelEdit();
+});
+let pressTimer = null, pressXY = null, pressMoved = false;
+function bindLongPress(container, selector, onPress) {
+  container.addEventListener('pointerdown', e => {
+    const row = e.target.closest(selector); if (!row) return;
+    pressMoved = false; pressXY = { x: e.clientX, y: e.clientY };
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => { if (!pressMoved) onPress(row, pressXY.x, pressXY.y); }, 550);
+  });
+  container.addEventListener('pointermove', e => { if (pressXY && (Math.abs(e.clientX - pressXY.x) > 10 || Math.abs(e.clientY - pressXY.y) > 10)) { pressMoved = true; clearTimeout(pressTimer); } });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => container.addEventListener(ev, () => { clearTimeout(pressTimer); pressXY = null; }));
+}
+bindLongPress($('#msgs'), '.mrow', (row, x, y) => { const m = msgById(row.dataset.mid); if (m && me) openCtx(x, y, msgMenuItems(m)); });
+bindLongPress($('#chatList'), '.crow', (row, x, y) => { const id = row.dataset.id; if (me && chats.some(c => c.id === id)) openCtx(x, y, [{ label: 'Open chat', icon: '➤', fn: () => openChat(id) }, { label: 'Delete chat', icon: '✕', danger: true, fn: () => deleteChat(id) }]); });
+
+function startEdit(id) { editingId = id; renderMsgs(); const box = $('.edit-box'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } }
+function cancelEdit() { editingId = null; renderMsgs(); }
+async function saveEdit(id) {
+  const box = $('.edit-box'); const m = msgById(id); if (!box || !m) return;
+  const val = box.value.trim(); if (!val) return toast('Message cannot be empty');
+  const p = parseMsg(m); p.text = val; p.edited = true;
+  const body = encodeMsg(p);
+  const { error } = await sb.from('messages').update({ body }).eq('id', id);
+  if (error) return toast(error.message);
+  const i = msgs.findIndex(x => x.id === id); if (i >= 0) msgs[i] = { ...msgs[i], body };
+  editingId = null; renderMsgs(); renderList();
+}
+async function deleteMsg(m, forEveryone) {
+  if (!confirm(forEveryone ? 'Delete this message for everyone?' : 'Delete this message for you only?')) return;
+  if (forEveryone) {
+    const { error } = await sb.from('messages').delete().eq('id', m.id);
+    if (error) return toast(error.message);
+  } else {
+    loadHidden(); hiddenIds.add(m.id); saveHidden();
+  }
+  msgs = msgs.filter(x => x.id !== m.id);
+  if (replyTo && replyTo.id === m.id) setReply(null);
+  if (editingId === m.id) editingId = null;
+  renderMsgs(); renderList();
+}
+async function deleteChat(id) {
+  if (!confirm('Delete this chat and all its messages?')) return;
+  const { error } = await sb.from('chats').delete().eq('id', id);
+  if (error) return toast(error.message);
+  if (activeId === id) { activeId = null; document.body.classList.remove('chat-open'); }
+  await loadChats();
+}
+
+if ($('#attachBtn')) $('#attachBtn').addEventListener('click', e => { e.stopPropagation(); const el = $('#attachMenu'); el.hidden = !el.hidden; });
+document.addEventListener('click', e => { const m = $('#attachMenu'); if (m && !m.hidden && !m.contains(e.target) && e.target.id !== 'attachBtn') m.hidden = true; });
+if ($('#attachMenu')) $('#attachMenu').addEventListener('click', e => {
+  const b = e.target.closest('[data-att]'); if (!b) return;
+  hideAttachMenu();
+  const inp = b.dataset.att === 'photo' ? $('#filePhoto') : $('#fileAny');
+  if (inp) inp.click();
+});
+function fmtSize(n) { if (!n) return ''; if (n < 1024) return n + ' B'; if (n < 1048576) return Math.round(n / 1024) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; }
+function readDataUrl(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
+function renderAttachPreview() {
+  const el = $('#attachPreview'); if (!el) return;
+  if (!attachPending) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  const isImg = attachPending.mime && attachPending.mime.startsWith('image/');
+  el.innerHTML = (isImg && attachPending.url ? '<img src="' + esc(attachPending.url) + '" alt="">' : '<span style="font-size:22px">📄</span>') +
+    '<span>' + esc(attachPending.name || 'Attachment') + ' · ' + esc(fmtSize(attachPending.size)) + (attachPending.uploading ? ' · Uploading…' : '') + '</span>' +
+    '<button class="ibtn rm" id="attachRemove" aria-label="Remove attachment">✕</button>';
+  const rm = $('#attachRemove'); if (rm) rm.addEventListener('click', () => { attachPending = null; renderAttachPreview(); });
+}
+async function handleFile(file) {
+  if (!file || !me) return;
+  if (file.size > 10 * 1024 * 1024) return toast('File too large (max 10 MB)');
+  attachPending = { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, url: '', uploading: true };
+  renderAttachPreview();
+  const safe = file.name.replace(/[^\w.\-]+/g, '_');
+  const path = me.id + '/' + Date.now() + '-' + safe;
+  const { error } = await sb.storage.from('chatly-files').upload(path, file, { upsert: false });
+  if (!error) {
+    attachPending.url = sb.storage.from('chatly-files').getPublicUrl(path).data.publicUrl;
+  } else if (file.size < 1000000) {
+    attachPending.url = await readDataUrl(file);
+  } else {
+    attachPending = null; renderAttachPreview();
+    return toast('Upload failed: ' + error.message);
+  }
+  attachPending.uploading = false;
+  renderAttachPreview();
+}
+if ($('#filePhoto')) $('#filePhoto').addEventListener('change', e => { handleFile(e.target.files[0]); e.target.value = ''; });
+if ($('#fileAny')) $('#fileAny').addEventListener('change', e => { handleFile(e.target.files[0]); e.target.value = ''; });
+if ($('#input')) $('#input').addEventListener('paste', e => {
+  const item = [...((e.clipboardData && e.clipboardData.items) || [])].find(i => i.type.startsWith('image/'));
+  if (item) { e.preventDefault(); handleFile(item.getAsFile()); }
+});
+
 /* ---------- data ---------- */
 async function loadChats() {
+  loadHidden();
   const { data: c, error } = await sb.from('chats').select('*').order('created_at');
   if (error) { toast(error.message); return; }
   chats = (c || []).filter(x => x.a === me.id || x.b === me.id);
@@ -262,7 +492,7 @@ async function loadChats() {
   const chatIds = chats.map(x => x.id);
   if (chatIds.length) {
     const { data: m } = await sb.from('messages').select('*').in('chat_id', chatIds).order('created_at');
-    msgs = m || [];
+    msgs = (m || []).filter(x => !hiddenIds.has(x.id));
   } else msgs = [];
   renderList();
   if (activeId && chats.some(x => x.id === activeId)) renderMsgs();
@@ -275,7 +505,7 @@ function renderList() {
   $('#chatList').innerHTML = rows.length ? rows.map(({ c, u, last, n }) =>
     '<div class="crow ' + (c.id === activeId ? 'on' : '') + '" data-id="' + c.id + '">' +
       avatar(u, u.online) +
-      '<div><div class="nm">@' + esc(u.username) + '</div><div class="pv">' + esc(last ? last.body : 'Say hi 👋') + '</div></div>' +
+      '<div><div class="nm">@' + esc(u.username) + '</div><div class="pv">' + esc(last ? plainText(last) : 'Say hi 👋') + '</div></div>' +
       '<div class="rt">' + (last ? hhmm(new Date(last.created_at)) : '') + (n ? '<div><span class="badge">' + n + '</span></div>' : '') + '</div>' +
     '</div>').join('') : '<div class="day"><span>No chats yet. Tap ＋ to add a friend by @username.</span></div>';
 }
@@ -294,13 +524,32 @@ function renderMsgs() {
   chatMessages(activeId).forEach(m => {
     const key = new Date(m.created_at).toDateString();
     if (key !== day) { day = key; html += '<div class="day"><span>' + dayLabel(m.created_at) + '</span></div>'; }
-    const out = m.sender === me.id;
-    html += '<div class="mrow ' + (out ? 'out' : 'in') + '"><div class="bub"><span class="txt">' + esc(m.body) + '</span>' +
-      '<div class="meta">' + hhmm(new Date(m.created_at)) +
+    const out = me && m.sender === me.id;
+    const p = parseMsg(m);
+    let inner = '';
+    if (p.reply) inner += '<div class="quote"><b>' + esc(p.reply.author) + '</b><span>' + esc(p.reply.snippet) + '</span></div>';
+    if (p.type === 'file' && p.file) {
+      if (p.file.mime && p.file.mime.startsWith('image/')) inner += '<img class="att-img" src="' + esc(p.file.url) + '" alt="">';
+      else inner += '<a class="att-file" href="' + esc(p.file.url) + '" download="' + esc(p.file.name || '') + '" target="_blank" rel="noopener">📄<span>' + esc(p.file.name || 'File') + '<br><small>' + esc(fmtSize(p.file.size)) + '</small></span></a>';
+    }
+    if (editingId === m.id) {
+      inner += '<textarea class="edit-box" rows="2">' + esc(p.text) + '</textarea><div class="edit-actions"><button data-act="cancel">Cancel</button><button data-act="save" class="save">Save</button></div>';
+    } else if (p.text) {
+      inner += '<span class="txt">' + esc(p.text) + '</span>';
+    }
+    inner += '<div class="meta">' + (p.edited ? '<span class="edited">edited</span>' : '') + hhmm(new Date(m.created_at)) +
       (out ? '<span class="tick ' + (m.read_at ? 'read' : '') + '">' + (m.read_at ? '✓✓' : '✓') + '</span>' : '') +
-      '</div></div></div>';
+      '</div>';
+    inner += '<button class="ctx-dot" data-act="menu" aria-label="Message options">▾</button>';
+    html += '<div class="mrow ' + (out ? 'out' : 'in') + '" data-mid="' + m.id + '"><div class="bub">' + inner + '</div></div>';
   });
   $('#msgs').innerHTML = html || '<div class="day"><span>Say hi 👋</span></div>';
+  const box = $('.edit-box');
+  if (box) box.addEventListener('keydown', e => {
+    const row = e.target.closest('.mrow');
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (row) saveEdit(row.dataset.mid); }
+    if (e.key === 'Escape') cancelEdit();
+  });
   $('#msgs').scrollTop = $('#msgs').scrollHeight;
 }
 async function openChat(id) {
@@ -322,13 +571,24 @@ $('#chatList').addEventListener('click', e => {
 
 /* ---------- send ---------- */
 async function send() {
-  const body = $('#input').value.trim();
-  if (!body || !activeId) return;
+  const bodyText = $('#input').value.trim();
+  if ((!bodyText && !attachPending) || !activeId || !me) return;
+  if (attachPending && attachPending.uploading) return toast('Uploading file…');
+  const parsed = {
+    type: attachPending ? 'file' : 'text',
+    text: bodyText,
+    reply: replyTo ? { id: replyTo.id, author: replyTo.author, snippet: replyTo.snippet } : null,
+    edited: false,
+    file: attachPending ? { url: attachPending.url, name: attachPending.name, mime: attachPending.mime, size: attachPending.size } : null,
+  };
+  const body = encodeMsg(parsed);
+  if (body.length > 3900) { toast('Message or attachment too large to send'); return; }
   $('#input').value = '';
   const { data, error } = await sb.from('messages')
-    .insert({ chat_id: activeId, sender: me.id, body })
+    .insert({ chat_id: activeId, sender: me.id, body, kind: parsed.type })
     .select().single();
-  if (error) { toast(error.message); $('#input').value = body; return; }
+  if (error) { toast(error.message); $('#input').value = bodyText; return; }
+  attachPending = null; renderAttachPreview(); setReply(null);
   if (!msgs.some(x => x.id === data.id)) msgs.push(data);
   renderMsgs(); renderList();
 }
@@ -389,6 +649,7 @@ function subscribe() {
   sb.channel('chatly-live')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
       if (!chats.some(c => c.id === p.new.chat_id)) return;
+      if (hiddenIds.has(p.new.id)) return;
       if (!msgs.some(x => x.id === p.new.id)) msgs.push(p.new);
       renderList();
       if (p.new.chat_id === activeId) { renderMsgs(); openChat(activeId); }
@@ -400,6 +661,12 @@ function subscribe() {
       if (activeId) renderMsgs();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chats' }, () => loadChats())
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, p => {
+      msgs = msgs.filter(x => x.id !== p.old.id);
+      renderList();
+      if (activeId) renderMsgs();
+    })
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chats' }, () => { if (activeId && !chats.some(c => c.id === activeId)) activeId = null; loadChats(); })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, p => {
       profiles.set(p.new.id, p.new);
       renderList(); renderHead();
