@@ -168,10 +168,10 @@ const ME_KEY = 'chatly.me';
 const COLORS = ['#00a884', '#53bdeb', '#e17076', '#a8d06a', '#f5b638', '#9b6dff', '#e67e22', '#1abc9c'];
 const pickColor = u => COLORS[[...u].reduce((n, ch) => n + ch.charCodeAt(0), 0) % COLORS.length];
 function start() {
-  let cfg = { url: 'https://abcdefgh.supabase.co', key: 'eyJhbGciOi...' };
+  let cfg = { url: 'https://izcxxzuwyrqitxnjvouh.supabase.co', key: 'sb_publishable_LHU3G3lsShozvdyWiQd57g_8FEgQCmZ' };
   try {
     const savedCfg = localStorage.getItem(KEY);
-    if (savedCfg) cfg = JSON.parse(savedCfg);
+    
   } catch (_) {
     localStorage.removeItem(KEY);
   }
