@@ -306,6 +306,16 @@ async function submitAuth() {
   if (!pw) return toast('Enter your password');
   return loginAccount(username, pw);
 }
+async function waitProfile(uid, username) {
+  for (let i = 0; i < 8; i++) {
+    const { data } = await sb.from('profiles').select('*').eq('auth_user_id', uid).limit(1);
+    if (data && data.length) return data[0];
+    const { data: alt } = await sb.from('profiles').select('*').eq('id', uid).limit(1);
+    if (alt && alt.length) return alt[0];
+    await new Promise(r => setTimeout(r, 300));
+  }
+  return null;
+}
 async function createAccount(username, pw) {
   if (!sb) return toast('Connection not ready');
   const btn = $('#authBtn'); btn.disabled = true;
@@ -314,30 +324,45 @@ async function createAccount(username, pw) {
     if (existing && existing.length) return toast('@' + username + ' is already taken');
     const { data, error } = await sb.auth.signUp({ email: username + '@chatly.local', password: pw });
     if (error) {
-      if (/already|registered|exists/i.test(error.message)) return toast('@' + username + ' is already taken');
+      if (/already|registered|exists|database error|duplicate/i.test(error.message)) return toast('@' + username + ' is already taken');
       return toast(error.message);
     }
-    if (!data.session) return toast('Account created — now log in');
-    const { data: prof, error: perr } = await sb.from('profiles')
-      .insert({ username, name: username, color: pickColor(username), about: '' })
-      .select().single();
-    if (perr) {
-      if (/duplicate|unique/i.test(perr.message)) return toast('@' + username + ' is already taken');
-      return toast(perr.message);
+    if (!data.session) return toast('Account created — switch to Log in');
+    const uid = data.user && data.user.id;
+    let prof = await waitProfile(uid, username);
+    if (!prof) {
+      const { data: made, error: perr } = await sb.from('profiles')
+        .insert({ id: uid, auth_user_id: uid, username, name: username, color: pickColor(username), about: '' })
+        .select().single();
+      if (perr) {
+        if (/duplicate|unique/i.test(perr.message)) return toast('@' + username + ' is already taken');
+        return toast(perr.message);
+      }
+      prof = made;
     }
     enter(prof);
-  } finally { btn.disabled = false; }
+  } catch (e) { toast((e && e.message) || 'Could not create account'); }
+  finally { btn.disabled = false; }
 }
 async function loginAccount(username, pw) {
   if (!sb) return toast('Connection not ready');
   const btn = $('#authBtn'); btn.disabled = true;
   try {
-    const { error } = await sb.auth.signInWithPassword({ email: username + '@chatly.local', password: pw });
-    if (error) return toast('Wrong username or password');
-    const { data: profs } = await sb.from('profiles').select('*').eq('username', username).limit(1);
-    if (!profs || !profs.length) { await sb.auth.signOut(); return toast('Account not found — create it first'); }
-    enter(profs[0]);
-  } finally { btn.disabled = false; }
+    const { data, error } = await sb.auth.signInWithPassword({ email: username + '@chatly.local', password: pw });
+    if (error) {
+      if (/not confirmed/i.test(error.message)) return toast('Please confirm your email, then log in');
+      return toast('Wrong username or password');
+    }
+    const uid = data.user && data.user.id;
+    let prof = await waitProfile(uid, username);
+    if (!prof) {
+      const { data: alt } = await sb.from('profiles').select('*').eq('username', username).limit(1);
+      prof = alt && alt[0];
+    }
+    if (!prof || prof.id !== uid) { await sb.auth.signOut(); return toast('No password account for @' + username); }
+    enter(prof);
+  } catch (e) { toast((e && e.message) || 'Could not log in'); }
+  finally { btn.disabled = false; }
 }
 $('#tabCreate').addEventListener('click', () => setAuthMode('create'));
 $('#tabLogin').addEventListener('click', () => setAuthMode('login'));
@@ -351,17 +376,16 @@ $('#pwEye').addEventListener('click', () => {
 $('#authBtn').addEventListener('click', submitAuth);
 ['authUser', 'authPass', 'authPass2'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); }); });
 setAuthMode('create');
-$('#logout').addEventListener('click', () => {
-  if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
+$('#logout').addEventListener('click', async () => {
+  if (me && sb) { try { await sb.from('profiles').update({ online: false }).eq('id', me.id); } catch (_) {} }
   localStorage.removeItem(ME_KEY);
-  me = null; chats = []; msgs = []; activeId = null;
+  me = null; chats = []; msgs = []; profiles = new Map(); activeId = null;
+  hiddenIds = new Set(); hiddenLoadedFor = null; editingId = null; replyTo = null;
+  subscribed = false; booting = false;
+  try { if (sb) await sb.removeAllChannels(); } catch (_) {}
+  try { if (sb) await sb.auth.signOut(); } catch (_) {}
   document.body.classList.remove('chat-open');
   $('#authUser').value = '';
-  show('auth');
-});
-$('#resetCfg').addEventListener('click', () => {
-  localStorage.removeItem(KEY);
-  me = null; chats = []; msgs = []; activeId = null;
   show('auth');
 });
 window.addEventListener('beforeunload', () => {
@@ -625,7 +649,7 @@ function renderMsgs() {
     inner += '<div class="meta">' + (p.edited ? '<span class="edited">edited</span>' : '') + hhmm(new Date(m.created_at)) +
       (out ? '<span class="tick ' + (m.read_at ? 'read' : '') + '">' + (m.read_at ? '✓✓' : '✓') + '</span>' : '') +
       '</div>';
-    inner += '<button class="ctx-dot" data-act="menu" aria-label="Message options">▾</button>';
+    inner += '<button class="ctx-dot" data-act="menu" aria-label="Message options">⋮</button>';
     html += '<div class="mrow ' + (out ? 'out' : 'in') + '" data-mid="' + m.id + '"><div class="bub">' + inner + '</div></div>';
   });
   $('#msgs').innerHTML = html || '<div class="day"><span>Say hi 👋</span></div>';
