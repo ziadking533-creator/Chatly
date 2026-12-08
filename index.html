@@ -114,6 +114,9 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 .pw-rules li.ok{color:#3ddc84}
 .pw-rules li::before{content:'○ '}
 .pw-rules li.ok::before{content:'✓ '}
+.link-btn{margin-top:10px;background:none;border:0;color:var(--green);cursor:pointer;font-size:13px;text-decoration:underline;display:block;width:100%;text-align:center}
+.link-btn:hover{opacity:.9}
+.small-note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
 @media(hover:none){.ctx-dot{opacity:1;width:30px;height:30px;font-size:17px;background:#000a}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;max-width:86vw;text-align:center;font-size:13.5px}
 @media(min-width:701px){.back{display:none}}
@@ -125,29 +128,37 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 <div id="auth" class="gate">
   <div class="card">
     <h1>Chatly</h1>
-    <p>Chat with a username — no phone number.</p>
+    <p>Chat with a username ? real accounts, real password recovery.</p>
     <div class="auth-tabs">
       <button type="button" id="tabCreate" class="on">Create account</button>
       <button type="button" id="tabLogin">Log in</button>
     </div>
-    <label>Username</label>
-    <input id="authUser" placeholder="@username" autocomplete="off">
-    <label>Password</label>
-    <div class="pw-row"><input id="authPass" type="password" placeholder="••••••••••" autocomplete="off"><button type="button" class="pw-eye" id="pwEye">Show</button></div>
+    <div id="emailWrap">
+      <label id="emailLabel">Email</label>
+      <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
+    </div>
+    <div id="userWrap">
+      <label>Username</label>
+      <input id="authUser" placeholder="@username" autocomplete="off">
+    </div>
+    <label id="passLabel">Password</label>
+    <div class="pw-row" id="passRow"><input id="authPass" type="password" placeholder="??????????" autocomplete="new-password"><button type="button" class="pw-eye" id="pwEye">Show</button></div>
     <div id="createOnly">
       <label>Confirm password</label>
-      <div class="pw-row"><input id="authPass2" type="password" placeholder="••••••••••" autocomplete="off"></div>
+      <div class="pw-row"><input id="authPass2" type="password" placeholder="??????????" autocomplete="new-password"></div>
       <div class="strength"><i id="pwBar"></i></div>
       <ul class="pw-rules" id="pwRules">
         <li data-r="len">At least 10 characters</li>
         <li data-r="lower">Lowercase letter</li>
         <li data-r="upper">Uppercase letter</li>
         <li data-r="digit">Number</li>
-        <li data-r="symbol">Symbol (!@#$…)</li>
+        <li data-r="symbol">Symbol (!@#$?)</li>
       </ul>
     </div>
     <button class="primary" id="authBtn">Create account</button>
-    <div class="hint" id="authHint">Your username is unique — nobody else can register it. Passwords are hashed securely by Supabase Auth; they are never stored in plain text.</div>
+    <button type="button" id="forgotBtn" class="link-btn" hidden>Forgot password?</button>
+    <button type="button" id="backLoginBtn" class="link-btn" hidden>Back to log in</button>
+    <div class="hint" id="authHint">Your email is used for login and password reset. Your username is unique. Passwords are hashed securely by Supabase Auth.</div>
   </div>
 </div>
 
@@ -248,13 +259,26 @@ function start() {
     toast('Supabase connection is not configured correctly');
     return;
   }
+  const hashParams = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+  const queryParams = new URLSearchParams(location.search || '');
+  const isRecovery = hashParams.get('type') === 'recovery' || queryParams.get('type') === 'recovery';
+  sb.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      show('auth');
+      setAuthMode('reset');
+      toast('Enter your new password');
+    }
+  });
   const savedId = localStorage.getItem(ME_KEY);
-  if (savedId) {
+  if (savedId && !isRecovery) {
     sb.auth.getSession().then(({ data }) => {
       if (data && data.session) resume(savedId);
       else { localStorage.removeItem(ME_KEY); show('auth'); }
     }).catch(() => show('auth'));
-  } else show('auth');
+  } else {
+    show('auth');
+    if (isRecovery) { setAuthMode('reset'); toast('Enter your new password'); }
+  }
 }
 async function resume(id) {
   const { data, error } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
@@ -278,8 +302,21 @@ function setAuthMode(mode) {
   authMode = mode;
   $('#tabCreate').classList.toggle('on', mode === 'create');
   $('#tabLogin').classList.toggle('on', mode === 'login');
-  $('#createOnly').hidden = mode !== 'create';
-  $('#authBtn').textContent = mode === 'create' ? 'Create account' : 'Log in';
+  $('#createOnly').hidden = !(mode === 'create' || mode === 'reset');
+  $('#userWrap').hidden = mode !== 'create';
+  $('#emailWrap').hidden = mode === 'reset';
+  $('#passLabel').hidden = mode === 'forgot';
+  $('#passRow').hidden = mode === 'forgot';
+  $('#forgotBtn').hidden = mode !== 'login';
+  $('#backLoginBtn').hidden = !(mode === 'forgot' || mode === 'reset');
+  $('#passLabel').textContent = mode === 'reset' ? 'New password' : 'Password';
+  $('#emailLabel').textContent = mode === 'login' ? 'Email (or username for old accounts)' : 'Email';
+  $('#authBtn').textContent = mode === 'create' ? 'Create account' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset link' : 'Save new password';
+  $('#authHint').textContent = mode === 'forgot'
+    ? 'Enter your email and we will send a password reset link.'
+    : mode === 'reset'
+    ? 'Choose a new strong password for your account.'
+    : 'Use a real email so you can recover your password. Your username is unique and passwords are hashed securely by Supabase Auth.';
   updatePwRules();
 }
 function pwChecks(pw) {
@@ -293,18 +330,39 @@ function updatePwRules() {
   const bar = $('#pwBar');
   if (bar) { bar.style.width = (score * 20) + '%'; bar.style.background = score <= 2 ? '#f15c6d' : score === 3 ? '#f5b638' : score === 4 ? '#a8d06a' : '#00a884'; }
 }
+function normEmail(v) { return String(v || '').trim().toLowerCase(); }
+function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
 async function submitAuth() {
+  const emailRaw = String($('#authEmail').value || '').trim();
+  const email = normEmail(emailRaw);
   const username = String($('#authUser').value || '').trim().toLowerCase().replace(/^@/, '');
-  const bad = validUsername(username);
-  if (bad) return toast(bad);
   const pw = $('#authPass').value || '';
-  if (authMode === 'create') {
-    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password is not strong enough — see checklist');
+  if (authMode === 'forgot') {
+    if (!validEmail(email)) return toast('Enter a valid email address');
+    return sendReset(email);
+  }
+  if (authMode === 'reset') {
+    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password is not strong enough - see checklist');
     if (pw !== $('#authPass2').value) return toast('Passwords do not match');
-    return createAccount(username, pw);
+    return applyNewPassword(pw);
+  }
+  if (authMode === 'create') {
+    if (!validEmail(email)) return toast('Enter a valid email address');
+    const bad = validUsername(username);
+    if (bad) return toast(bad);
+    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password is not strong enough - see checklist');
+    if (pw !== $('#authPass2').value) return toast('Passwords do not match');
+    return createAccount(username, email, pw);
+  }
+  // login: accept email, or a legacy username (old accounts used username@chatly.local)
+  let loginEmail = email;
+  if (!validEmail(loginEmail)) {
+    const legacy = normEmail(emailRaw).replace(/^@/, '');
+    if (legacy && /^[a-z0-9._]{3,20}$/.test(legacy)) loginEmail = legacy + '@chatly.local';
+    else return toast('Enter your email address');
   }
   if (!pw) return toast('Enter your password');
-  return loginAccount(username, pw);
+  return loginAccount(loginEmail, pw);
 }
 async function waitProfile(uid) {
   for (let i = 0; i < 5; i++) {
@@ -314,21 +372,32 @@ async function waitProfile(uid) {
   }
   return null;
 }
-async function createAccount(username, pw) {
+async function ensureProfile(uid, username, email) {
+  let prof = await waitProfile(uid);
+  if (prof) return prof;
+  const base = (username || (email ? email.split('@')[0] : 'user')).toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20) || ('user' + uid.slice(0, 4));
+  const { data: made } = await sb.from('profiles')
+    .insert({ id: uid, auth_user_id: uid, username: base, name: base, color: pickColor(base), about: '' })
+    .select().maybeSingle();
+  if (made) return made;
+  return await waitProfile(uid);
+}
+async function createAccount(username, email, pw) {
   if (!sb) return toast('Connection not ready');
-  const btn = $('#authBtn'); btn.disabled = true; btn.textContent = 'Creating…';
+  const btn = $('#authBtn'); btn.disabled = true; btn.textContent = 'Creating...';
   try {
     const { data: existing } = await sb.from('profiles').select('id, auth_user_id').eq('username', username).limit(1);
     if (existing && existing.length) {
-      if (!existing[0].auth_user_id) return toast('@' + username + ' was registered before passwords — choose another name');
+      if (!existing[0].auth_user_id) return toast('@' + username + ' was registered before passwords - choose another name');
       return toast('@' + username + ' is already taken');
     }
-    const { data, error } = await sb.auth.signUp({ email: username + '@chatly.local', password: pw });
+    const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { username, name: username } } });
     if (error) {
-      if (/already|registered|exists|database error|duplicate/i.test(error.message)) return toast('@' + username + ' is already taken');
-      return toast(error.message);
+      const msg = error.message || '';
+      if (/already|registered|exists|duplicate/i.test(msg)) return toast('That email or username is already registered');
+      return toast(msg);
     }
-    if (!data.session) return toast('Account created — switch to Log in');
+    if (!data.session) return toast('Account created - check your email to confirm, then log in');
     const uid = data.user && data.user.id;
     let prof = await waitProfile(uid);
     if (!prof) {
@@ -336,7 +405,7 @@ async function createAccount(username, pw) {
         .insert({ id: uid, auth_user_id: uid, username, name: username, color: pickColor(username), about: '' })
         .select().single();
       if (perr) {
-        if (/duplicate|unique/i.test(perr.message)) { prof = await waitProfile(uid); if (!prof) return toast('@' + username + ' is already taken'); }
+        if (/duplicate|unique/i.test(perr.message)) { prof = await waitProfile(uid); if (!prof) return toast('That username is already taken'); }
         else return toast(perr.message);
       } else prof = made;
     }
@@ -344,37 +413,65 @@ async function createAccount(username, pw) {
   } catch (e) { toast((e && e.message) || 'Could not create account'); }
   finally { btn.textContent = 'Create account'; btn.disabled = false; }
 }
-async function loginAccount(username, pw) {
+async function loginAccount(email, pw) {
   if (!sb) return toast('Connection not ready');
-  const btn = $('#authBtn'); btn.disabled = true; btn.textContent = 'Logging in…';
+  const btn = $('#authBtn'); btn.disabled = true; btn.textContent = 'Logging in...';
   try {
-    const { data, error } = await sb.auth.signInWithPassword({ email: username + '@chatly.local', password: pw });
+    const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
     if (error) {
       if (/not confirmed/i.test(error.message)) return toast('Please confirm your email, then log in');
-      return toast('Wrong username or password');
+      return toast('Wrong email or password');
     }
     const uid = data.user && data.user.id;
-    let prof = await waitProfile(uid);
-    if (!prof) {
-      const { data: alt } = await sb.from('profiles').select('*').eq('username', username).limit(1);
-      prof = alt && alt[0];
-    }
-    if (!prof || prof.id !== uid) { await sb.auth.signOut(); return toast('No password account for @' + username); }
+    const prof = await ensureProfile(uid, (data.user && data.user.user_metadata && data.user.user_metadata.username) || '', email);
+    if (!prof) { await sb.auth.signOut(); return toast('Account profile not found'); }
     enter(prof);
   } catch (e) { toast((e && e.message) || 'Could not log in'); }
-  finally { btn.textContent = authMode === 'create' ? 'Create account' : 'Log in'; btn.disabled = false; }
+  finally { btn.textContent = 'Log in'; btn.disabled = false; }
+}
+async function sendReset(email) {
+  if (!sb) return toast('Connection not ready');
+  const btn = $('#authBtn'); btn.disabled = true; btn.textContent = 'Sending...';
+  try {
+    const redirectTo = window.location.origin + window.location.pathname;
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) return toast(error.message);
+    toast('Password reset link sent - check your email');
+    setAuthMode('login');
+  } catch (e) { toast((e && e.message) || 'Could not send reset link'); }
+  finally { if (authMode === 'forgot') { btn.textContent = 'Send reset link'; btn.disabled = false; } }
+}
+async function applyNewPassword(pw) {
+  if (!sb) return toast('Connection not ready');
+  const btn = $('#authBtn'); btn.disabled = true; btn.textContent = 'Saving...';
+  try {
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) return toast(error.message);
+    toast('Password updated');
+    const { data } = await sb.auth.getSession();
+    const uid = data && data.session && data.session.user && data.session.user.id;
+    if (uid) {
+      const email = ((data.session.user && data.session.user.email) || '').toLowerCase();
+      const prof = await ensureProfile(uid, (data.session.user.user_metadata && data.session.user.user_metadata.username) || '', email);
+      if (prof) { enter(prof); return; }
+    }
+    setAuthMode('login');
+  } catch (e) { toast((e && e.message) || 'Could not update password'); }
+  finally { btn.textContent = 'Save new password'; btn.disabled = false; }
 }
 $('#tabCreate').addEventListener('click', () => setAuthMode('create'));
 $('#tabLogin').addEventListener('click', () => setAuthMode('login'));
+$('#forgotBtn').addEventListener('click', () => setAuthMode('forgot'));
+$('#backLoginBtn').addEventListener('click', () => setAuthMode('login'));
 $('#authPass').addEventListener('input', updatePwRules);
 $('#pwEye').addEventListener('click', () => {
-  const show = $('#authPass').type === 'password';
-  $('#authPass').type = show ? 'text' : 'password';
-  const p2 = $('#authPass2'); if (p2) p2.type = show ? 'text' : 'password';
-  $('#pwEye').textContent = show ? 'Hide' : 'Show';
+  const showPw = $('#authPass').type === 'password';
+  $('#authPass').type = showPw ? 'text' : 'password';
+  const p2 = $('#authPass2'); if (p2) p2.type = showPw ? 'text' : 'password';
+  $('#pwEye').textContent = showPw ? 'Hide' : 'Show';
 });
 $('#authBtn').addEventListener('click', submitAuth);
-['authUser', 'authPass', 'authPass2'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); }); });
+['authEmail','authUser','authPass','authPass2'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); }); });
 setAuthMode('create');
 $('#logout').addEventListener('click', () => {
   const old = me, client = sb;

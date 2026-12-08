@@ -4,7 +4,7 @@
 --
 -- How it works:
 --   * Supabase Auth stores the password (bcrypt hash). Chatly never sees or stores it.
---   * The app signs up/logs in with "<username>@chatly.local" as the Auth email.
+--   * The app signs up/logs in with the user's real email address (used for password reset). The username is stored in profile metadata.
 --   * A trigger creates the public.profiles row with the same id as the Auth user,
 --     so row-level security can use auth.uid() everywhere.
 --   * profiles.username keeps a case-insensitive unique index, so a username can
@@ -23,11 +23,17 @@ declare
   ucolor text;
   cols text[] := array['#00a884','#53bdeb','#e17076','#a8d06a','#f5b638','#9b6dff','#e67e22','#1abc9c'];
 begin
-  uname := lower(split_part(coalesce(new.email, ''), '@', 1));
+  uname := lower(coalesce(nullif(new.raw_user_meta_data->>'username',''), split_part(coalesce(new.email,''),'@',1)));
+  uname := regexp_replace(uname, '[^a-z0-9._]', '', 'g');
+  if length(uname) < 3 then uname := 'user' || substr(replace(new.id::text,'-',''), 1, 8); end if;
   ucolor := cols[1 + (abs(hashtext(uname)) % array_length(cols, 1))];
   insert into public.profiles (id, username, name, color, about, auth_user_id)
-  values (new.id, uname, uname, ucolor, '', new.id)
-  on conflict (id) do update set username = excluded.username, auth_user_id = excluded.auth_user_id;
+  values (new.id, uname, coalesce(nullif(new.raw_user_meta_data->>'name',''), uname), ucolor, '', new.id)
+  on conflict (id) do update set auth_user_id = excluded.auth_user_id
+  where public.profiles.auth_user_id is null;
+  return new;
+exception when unique_violation then
+  -- username already taken or race; the app will create/link the profile.
   return new;
 end;
 $$;
