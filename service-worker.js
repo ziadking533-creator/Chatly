@@ -1,8 +1,9 @@
 /* Chatly service worker — network-first for the app, cache only as offline fallback.
    This version automatically replaces old caches, so a new deploy shows up on the
    next visit without the user clearing cookies or site data. */
-const CACHE = 'chatly-v3';
+const CACHE = 'chatly-v4';
 const ASSETS = [
+  './index.html',
   './manifest.webmanifest',
   './icon-72.png',
   './icon-96.png',
