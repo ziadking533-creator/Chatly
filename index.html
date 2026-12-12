@@ -1,9 +1,15 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chatly — online</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#00a884">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -21,6 +27,7 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 .ibtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:18px;color:var(--muted)}
 .ibtn:hover{background:var(--panel2);color:var(--txt)}
 .accent{background:var(--green);color:#06231c;font-weight:700}
+.ibtn.on{color:var(--green)}
 .accent:hover{background:var(--green);color:#06231c}
 #addPanel{padding:10px 12px;border-bottom:1px solid var(--line);background:var(--panel2)}
 .field{display:flex;align-items:center;gap:6px;background:var(--panel);border-radius:9px;padding:7px 10px;margin-bottom:8px}
@@ -82,6 +89,7 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 .bub{position:relative}
 .ctx-dot{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;background:#0008;color:#fff;display:grid;place-items:center;font-size:13px;opacity:0;transition:opacity .15s;z-index:2;border:0}
 .mrow:hover .ctx-dot{opacity:1}
+@keyframes pulse{0%{opacity:1}50%{opacity:.5}100%{opacity:1}}
 @media(hover:none){.ctx-dot{opacity:.75}}
 #ctxMenu{position:fixed;z-index:60;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:5px;min-width:190px;box-shadow:0 14px 40px #000a}
 .ctx-item{display:flex;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:8px;font-size:14px;background:none;border:0;color:var(--txt);cursor:pointer}
@@ -92,9 +100,11 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 #attachMenu{position:absolute;left:54px;bottom:66px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 14px 40px #000a;z-index:40;min-width:170px}
 #attachMenu button{display:flex;gap:10px;width:100%;text-align:left;padding:10px 11px;border-radius:8px;background:none;border:0;color:var(--txt);font-size:14px;cursor:pointer}
 #attachMenu button:hover{background:var(--panel)}
+#voiceBtn.recording{background:var(--danger);color:#fff;animation:pulse 1s infinite}
 #attachPreview{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
 #attachPreview img{width:44px;height:44px;object-fit:cover;border-radius:8px}
 #attachPreview .rm{margin-left:auto}
+.att-audio{margin-top:4px}
 #replyBar{display:flex;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 #replyBar .q{border-left:3px solid var(--green);padding-left:8px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #replyBar .q b{color:var(--green)}
@@ -118,7 +128,8 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 .link-btn:hover{opacity:.9}
 .small-note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
 @media(hover:none){.ctx-dot{opacity:1;width:30px;height:30px;font-size:17px;background:#000a}}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;max-width:86vw;text-align:center;font-size:13.5px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;max-width:86vw;text-align:center;font-size:13.5px;display:flex;align-items:center;gap:10px;justify-content:center}
+.toast-act{background:var(--green);color:#06231c;border:0;border-radius:7px;padding:5px 10px;font-weight:700;cursor:pointer}
 @media(min-width:701px){.back{display:none}}
 @media(max-width:700px){#app{grid-template-columns:1fr}aside{position:fixed;inset:0;z-index:2}main{position:fixed;inset:0;z-index:3;transform:translateX(100%);transition:transform .18s}body.chat-open main{transform:none}body.chat-open aside{display:none}#head .back{display:grid}}
 </style>
@@ -128,7 +139,7 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 <div id="auth" class="gate">
   <div class="card">
     <h1>Chatly</h1>
-    <p>Chat with a username ? real accounts, real password recovery.</p>
+    <p>Chat with a username — real accounts, real password recovery.</p>
     <div class="auth-tabs">
       <button type="button" id="tabCreate" class="on">Create account</button>
       <button type="button" id="tabLogin">Log in</button>
@@ -142,17 +153,13 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
       <input id="authUser" placeholder="@username" autocomplete="off">
     </div>
     <label id="passLabel">Password</label>
-    <div class="pw-row" id="passRow"><input id="authPass" type="password" placeholder="??????????" autocomplete="new-password"><button type="button" class="pw-eye" id="pwEye">Show</button></div>
+    <div class="pw-row" id="passRow"><input id="authPass" type="password" placeholder="Enter password" autocomplete="new-password"><button type="button" class="pw-eye" id="pwEye">Show</button></div>
     <div id="createOnly">
       <label>Confirm password</label>
-      <div class="pw-row"><input id="authPass2" type="password" placeholder="??????????" autocomplete="new-password"></div>
+      <div class="pw-row"><input id="authPass2" type="password" placeholder="Repeat password" autocomplete="new-password"></div>
       <div class="strength"><i id="pwBar"></i></div>
       <ul class="pw-rules" id="pwRules">
-        <li data-r="len">At least 10 characters</li>
-        <li data-r="lower">Lowercase letter</li>
-        <li data-r="upper">Uppercase letter</li>
-        <li data-r="digit">Number</li>
-        <li data-r="symbol">Symbol (!@#$?)</li>
+        <li data-r="len">At least 6 characters</li>
       </ul>
     </div>
     <button class="primary" id="authBtn">Create account</button>
@@ -166,6 +173,7 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
   <aside>
     <div class="lhead">
       <div class="brand">Chatly</div>
+      <button class="ibtn" id="notifyBtn" aria-label="Enable notifications" title="Enable notifications"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></button>
       <button class="ibtn accent" id="addBtn" aria-label="Add friend by username">＋</button>
     </div>
     <div id="addPanel" hidden>
@@ -183,6 +191,7 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
       <div id="attachPreview" hidden></div>
       <footer id="composer">
         <button class="ibtn" id="attachBtn" aria-label="Attach">＋</button>
+        <button class="ibtn" id="voiceBtn" aria-label="Record voice message" title="Record voice message"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
         <textarea id="input" rows="1" placeholder="Type a message"></textarea>
         <button class="ibtn accent" id="send" aria-label="Send">➤</button>
       </footer>
@@ -296,6 +305,8 @@ function enter(p) {
   sb.from('profiles').update({ online: true, last_seen: new Date().toISOString() }).eq('id', p.id);
   loadChats().finally(() => { booting = false; });
   subscribe();
+  requestNotify();
+  updateNotifyBtn();
 }
 let authMode = 'create';
 function setAuthMode(mode) {
@@ -315,20 +326,20 @@ function setAuthMode(mode) {
   $('#authHint').textContent = mode === 'forgot'
     ? 'Enter your email and we will send a password reset link.'
     : mode === 'reset'
-    ? 'Choose a new strong password for your account.'
-    : 'Use a real email so you can recover your password. Your username is unique and passwords are hashed securely by Supabase Auth.';
+    ? 'Choose a new password (at least 6 characters).'
+    : 'Use a real email so you can recover your password. Your username is unique.';
   updatePwRules();
 }
 function pwChecks(pw) {
-  return { len: pw.length >= 10, lower: /[a-z]/.test(pw), upper: /[A-Z]/.test(pw), digit: /\d/.test(pw), symbol: /[^A-Za-z0-9]/.test(pw) };
+  return { len: pw.length >= 6 };
 }
 function updatePwRules() {
   const pw = ($('#authPass') && $('#authPass').value) || '';
   const c = pwChecks(pw);
   document.querySelectorAll('#pwRules li').forEach(li => li.classList.toggle('ok', !!c[li.dataset.r]));
-  const score = Object.values(c).filter(Boolean).length;
+  const score = c.len ? 5 : (pw.length ? 2 : 0);
   const bar = $('#pwBar');
-  if (bar) { bar.style.width = (score * 20) + '%'; bar.style.background = score <= 2 ? '#f15c6d' : score === 3 ? '#f5b638' : score === 4 ? '#a8d06a' : '#00a884'; }
+  if (bar) { bar.style.width = (score * 20) + '%'; bar.style.background = c.len ? '#00a884' : (pw.length ? '#f5b638' : '#f15c6d'); }
 }
 function normEmail(v) { return String(v || '').trim().toLowerCase(); }
 function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
@@ -342,7 +353,7 @@ async function submitAuth() {
     return sendReset(email);
   }
   if (authMode === 'reset') {
-    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password is not strong enough - see checklist');
+    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password must be at least 6 characters');
     if (pw !== $('#authPass2').value) return toast('Passwords do not match');
     return applyNewPassword(pw);
   }
@@ -350,7 +361,7 @@ async function submitAuth() {
     if (!validEmail(email)) return toast('Enter a valid email address');
     const bad = validUsername(username);
     if (bad) return toast(bad);
-    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password is not strong enough - see checklist');
+    if (!Object.values(pwChecks(pw)).every(Boolean)) return toast('Password must be at least 6 characters');
     if (pw !== $('#authPass2').value) return toast('Passwords do not match');
     return createAccount(username, email, pw);
   }
@@ -692,7 +703,7 @@ async function loadChats() {
   loadHidden();
   const { data: c, error } = await sb.from('chats').select('*').order('created_at');
   if (error) { toast(error.message); return; }
-  chats = (c || []).filter(x => x.a === me.id || x.b === me.id);
+  chats = (c || []).filter(x => me && (x.a === me.id || x.b === me.id));
   const ids = [...new Set(chats.flatMap(x => [x.a, x.b]))];
   if (ids.length) {
     const { data: p } = await sb.from('profiles').select('*').in('id', ids);
@@ -700,11 +711,21 @@ async function loadChats() {
   }
   const chatIds = chats.map(x => x.id);
   if (chatIds.length) {
-    const { data: m } = await sb.from('messages').select('*').in('chat_id', chatIds).order('created_at');
-    msgs = (m || []).filter(x => !hiddenIds.has(x.id));
+    const { data: m, error: mErr } = await sb.from('messages').select('*').in('chat_id', chatIds).order('created_at', { ascending: true });
+    if (mErr) { toast(mErr.message); msgs = []; }
+    else msgs = (m || []).filter(x => !hiddenIds.has(x.id));
   } else msgs = [];
   renderList();
-  if (activeId && chats.some(x => x.id === activeId)) renderMsgs();
+  if (!activeId && chats.length && window.innerWidth > 700) {
+    const sorted = chats.slice().sort((a,b) => {
+      const la = (chatMessages(a.id).slice(-1)[0] || a).created_at;
+      const lb = (chatMessages(b.id).slice(-1)[0] || b).created_at;
+      return new Date(lb) - new Date(la);
+    });
+    await openChat(sorted[0].id);
+    return;
+  }
+  if (activeId && chats.some(x => x.id === activeId)) { renderHead(); renderMsgs(); }
   else { activeId = null; $('#head').innerHTML = '<div class="nm">Select a chat</div>'; $('#msgs').innerHTML = '<div class="day"><span>Your messages appear here</span></div>'; }
 }
 function renderList() {
@@ -717,6 +738,7 @@ function renderList() {
       '<div><div class="nm">@' + esc(u.username) + '</div><div class="pv">' + esc(last ? plainText(last) : 'Say hi 👋') + '</div></div>' +
       '<div class="rt">' + (last ? hhmm(new Date(last.created_at)) : '') + (n ? '<div><span class="badge">' + n + '</span></div>' : '') + '</div>' +
     '</div>').join('') : '<div class="day"><span>No chats yet. Tap ＋ to add a friend by @username.</span></div>';
+  updateUnreadTitle();
 }
 function renderHead() {
   if (!activeId) return;
@@ -739,6 +761,7 @@ function renderMsgs() {
     if (p.reply) inner += '<div class="quote"><b>' + esc(p.reply.author) + '</b><span>' + esc(p.reply.snippet) + '</span></div>';
     if (p.type === 'file' && p.file) {
       if (p.file.mime && p.file.mime.startsWith('image/')) inner += '<img class="att-img" src="' + esc(p.file.url) + '" alt="">';
+      else if (p.file.mime && p.file.mime.startsWith('audio/')) inner += '<audio class="att-audio" src="' + esc(p.file.url) + '" controls style="width:100%;max-width:200px"></audio>';
       else inner += '<a class="att-file" href="' + esc(p.file.url) + '" download="' + esc(p.file.name || '') + '" target="_blank" rel="noopener">📄<span>' + esc(p.file.name || 'File') + '<br><small>' + esc(fmtSize(p.file.size)) + '</small></span></a>';
     }
     if (editingId === m.id) {
@@ -806,6 +829,216 @@ $('#input').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 
+/* ---------- browser notifications ---------- */
+let notifySWReg = null;
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.ready.then(r => { notifySWReg = r; }).catch(() => {});
+}
+function notifySupported() { return typeof Notification !== 'undefined'; }
+function notifyGranted() { return notifySupported() && Notification.permission === 'granted'; }
+function requestNotify() {
+  if (!notifySupported() || Notification.permission !== 'default') return;
+  try {
+    const p = Notification.requestPermission();
+    if (p && p.then) p.then(() => {}).catch(() => {});
+  } catch (_) {}
+}
+function updateUnreadTitle() {
+  if (!me) { document.title = 'Chatly — online'; return; }
+  const n = msgs.filter(m => m.sender !== me.id && !m.read_at).length;
+  document.title = n ? '(' + n + ') Chatly' : 'Chatly — online';
+}
+function messagePreview(m) {
+  try {
+    const p = parseMsg(m);
+    if (p.type === 'file' && p.file) {
+      const mime = p.file.mime || '';
+      if (mime.startsWith('audio/')) return '🎤 Voice message';
+      if (mime.startsWith('image/')) return '🖼 Photo';
+      return '📄 ' + (p.file.name || 'Attachment');
+    }
+    return p.text || 'New message';
+  } catch (_) { return 'New message'; }
+}
+async function showNotify(title, body, url) {
+  if (!notifyGranted()) return;
+  const opts = {
+    body: body || 'New message',
+    icon: './icon-192.png',
+    badge: './icon-96.png',
+    tag: 'chatly-message',
+    renotify: true,
+    data: { url: url || location.href }
+  };
+  try {
+    if (!notifySWReg && 'serviceWorker' in navigator) {
+      try { notifySWReg = await navigator.serviceWorker.ready; } catch (_) {}
+    }
+    if (notifySWReg && notifySWReg.showNotification) {
+      await notifySWReg.showNotification(title, opts);
+    } else {
+      const n = new Notification(title, opts);
+      n.onclick = () => { try { window.focus(); } catch (_) {} n.close(); };
+    }
+  } catch (_) {
+    try { new Notification(title, opts); } catch (e) {}
+  }
+}
+function toastAction(text, label, cb) {
+  const t = $('#toast');
+  t.textContent = '';
+  const span = document.createElement('span');
+  span.textContent = text;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'toast-act';
+  btn.textContent = label;
+  btn.addEventListener('click', () => { t.hidden = true; cb(); });
+  t.appendChild(span);
+  t.appendChild(btn);
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 10000);
+}
+function updateNotifyBtn() {
+  const b = $('#notifyBtn');
+  if (!b) return;
+  b.classList.toggle('on', notifyGranted());
+  b.title = notifyGranted() ? 'Notifications are on' : 'Enable notifications';
+  b.setAttribute('aria-label', b.title);
+}
+$('#notifyBtn').addEventListener('click', () => {
+  if (!notifySupported()) return toast('This browser does not support notifications');
+  if (Notification.permission === 'granted') { updateNotifyBtn(); return toast('Notifications are already on'); }
+  if (Notification.permission === 'denied') return toast('Notifications are blocked — allow them in browser settings');
+  requestNotify();
+  setTimeout(() => {
+    updateNotifyBtn();
+    toast(Notification.permission === 'granted' ? 'Notifications enabled' : 'Notifications not enabled');
+  }, 500);
+});
+window.toastAction = toastAction;
+window.updateNotifyBtn = updateNotifyBtn;
+document.addEventListener('pointerdown', requestNotify, { once: true, passive: true });
+document.addEventListener('keydown', requestNotify, { once: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') requestNotify();
+});
+
+/* ---------- voice messages ---------- */
+let voiceMediaRecorder = null;
+let voiceChunks = [];
+let voiceStream = null;
+let voiceTimer = null;
+let voiceStartedAt = 0;
+let voiceChatId = null;
+let voiceMime = 'audio/webm';
+let voiceCancelled = false;
+
+function voiceIcon(rec) {
+  return rec
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>'
+    : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>';
+}
+function voiceBtnState(rec) {
+  const b = $('#voiceBtn');
+  if (!b) return;
+  b.classList.toggle('recording', rec);
+  b.setAttribute('aria-label', rec ? 'Stop recording' : 'Record voice message');
+  b.title = rec ? 'Stop recording' : 'Record voice message';
+  b.innerHTML = voiceIcon(rec);
+}
+function pickAudioMime() {
+  const choices = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (const m of choices) {
+    try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (_) {}
+  }
+  return '';
+}
+function voiceExt(mime) {
+  if (mime.indexOf('mp4') >= 0) return 'm4a';
+  if (mime.indexOf('ogg') >= 0) return 'ogg';
+  return 'webm';
+}
+function recordingTick() {
+  const b = $('#voiceBtn');
+  if (!b || !voiceMediaRecorder || voiceMediaRecorder.state === 'inactive') return;
+  const secs = Math.floor((Date.now() - voiceStartedAt) / 1000);
+  b.title = 'Recording ' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' — tap to stop';
+  if (secs >= 120) stopVoice(false);
+}
+function cleanupVoice() {
+  if (voiceTimer) { clearInterval(voiceTimer); voiceTimer = null; }
+  if (voiceStream) { try { voiceStream.getTracks().forEach(t => t.stop()); } catch (_) {} voiceStream = null; }
+  voiceMediaRecorder = null;
+  voiceBtnState(false);
+}
+async function startVoice() {
+  if (!activeId) return toast('Open a chat before recording');
+  if (!me) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Voice recording is not supported in this browser');
+  try {
+    voiceChatId = activeId;
+    voiceCancelled = false;
+    voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    voiceMime = pickAudioMime();
+    voiceChunks = [];
+    voiceMediaRecorder = voiceMime
+      ? new MediaRecorder(voiceStream, { mimeType: voiceMime })
+      : new MediaRecorder(voiceStream);
+    const actualMime = voiceMediaRecorder.mimeType || voiceMime || 'audio/webm';
+    voiceMediaRecorder.ondataavailable = e => { if (e.data && e.data.size) voiceChunks.push(e.data); };
+    voiceMediaRecorder.onerror = () => { cleanupVoice(); toast('Recording failed — try again'); };
+    voiceMediaRecorder.onstop = async () => {
+      const chatId = voiceChatId;
+      const cancelled = voiceCancelled;
+      const chunks = voiceChunks.slice();
+      cleanupVoice();
+      if (cancelled || !chunks.length || !chatId || !me) return;
+      const blob = new Blob(chunks, { type: actualMime.split(';')[0] });
+      if (blob.size < 800) return toast('Recording is too short');
+      if (blob.size > 20 * 1024 * 1024) return toast('Voice message too large');
+      const name = 'voice-' + Date.now() + '.' + voiceExt(actualMime);
+      attachPending = { name: name, mime: actualMime.split(';')[0], size: blob.size, url: URL.createObjectURL(blob), uploading: true, _voice: true };
+      renderAttachPreview();
+      const path = me.id + '/' + Date.now() + '-' + name.replace(/[^\w.\-]+/g, '_');
+      try {
+        const { error } = await sb.storage.from('chatly-files').upload(path, blob, { upsert: false, contentType: actualMime.split(';')[0] });
+        if (!error) attachPending.url = sb.storage.from('chatly-files').getPublicUrl(path).data.publicUrl;
+      } catch (_) {}
+      if (!attachPending || !attachPending._voice) return;
+      attachPending.uploading = false;
+      renderAttachPreview();
+      if (activeId === chatId) {
+        const typed = $('#input').value;
+        $('#input').value = '';
+        send();
+        if ($('#input').value === '') $('#input').value = typed;
+      } else {
+        toast('Voice ready — open the chat and press send');
+      }
+    };
+    voiceStartedAt = Date.now();
+    voiceMediaRecorder.start();
+    voiceBtnState(true);
+    voiceTimer = setInterval(recordingTick, 500);
+    toast('Recording… tap the mic to stop');
+  } catch (e) {
+    cleanupVoice();
+    toast('Microphone access denied or unavailable');
+  }
+}
+function stopVoice(cancel) {
+  if (cancel) voiceCancelled = true;
+  if (voiceMediaRecorder && voiceMediaRecorder.state !== 'inactive') {
+    try { voiceMediaRecorder.stop(); } catch (_) { cleanupVoice(); }
+  } else cleanupVoice();
+}
+$('#voiceBtn').addEventListener('click', () => {
+  if (voiceMediaRecorder && voiceMediaRecorder.state !== 'inactive') stopVoice(false);
+  else startVoice();
+});
+
 /* ---------- add friend by username ---------- */
 $('#addBtn').addEventListener('click', () => {
   const p = $('#addPanel');
@@ -859,9 +1092,16 @@ function subscribe() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
       if (!chats.some(c => c.id === p.new.chat_id)) return;
       if (hiddenIds.has(p.new.id)) return;
-      if (!msgs.some(x => x.id === p.new.id)) msgs.push(p.new);
+      const isNew = !msgs.some(x => x.id === p.new.id);
+      if (isNew) msgs.push(p.new);
       renderList();
       if (p.new.chat_id === activeId) { renderMsgs(); openChat(activeId); }
+      if (isNew && p.new.sender !== (me && me.id)) {
+        const chat = chats.find(x => x.id === p.new.chat_id);
+        const who = chat ? partner(chat) : null;
+        const visibleHere = p.new.chat_id === activeId && document.visibilityState === 'visible' && document.hasFocus();
+        if (!visibleHere) showNotify(who ? '@' + who.username : 'Chatly', messagePreview(p.new), location.pathname + location.search);
+      }
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, p => {
       const i = msgs.findIndex(x => x.id === p.new.id);
@@ -886,5 +1126,38 @@ function subscribe() {
 /* ---------- boot ---------- */
 start();
 </script>
+
+  <script>
+  if ('serviceWorker' in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloading = false;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update().catch(function () {});
+        setInterval(function () { reg.update().catch(function () {}); }, 60000);
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              if (window.toastAction) window.toastAction('A new version of Chatly is ready', 'Refresh', function () { location.reload(); });
+            }
+          });
+        });
+      }).catch(function () {});
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update().catch(function () {}); }).catch(function () {});
+      }
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloading) return;
+      reloading = true;
+      location.reload();
+    });
+  }
+  </script>
 </body>
 </html>
+
