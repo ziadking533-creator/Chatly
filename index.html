@@ -105,6 +105,13 @@ main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 #attachPreview img{width:44px;height:44px;object-fit:cover;border-radius:8px}
 #attachPreview .rm{margin-left:auto}
 .att-audio{margin-top:4px}
+.vplayer{display:flex;align-items:center;gap:9px;min-width:min(230px,62vw);padding:3px 0 2px}
+.vp-btn{width:38px;height:38px;border-radius:50%;background:var(--green);color:#06231c;border:0;display:grid;place-items:center;flex:0 0 auto;cursor:pointer;box-shadow:0 1px 3px #0006}
+.vp-btn:active{transform:scale(.94)}
+.vp-btn svg{display:block}
+.vp-seek{flex:1;min-width:60px;accent-color:var(--green);height:20px;cursor:pointer}
+.vp-time{font-size:12px;color:var(--muted);min-width:34px;text-align:right;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.mrow.out .vp-time{color:#cfe8e2}
 #replyBar{display:flex;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 #replyBar .q{border-left:3px solid var(--green);padding-left:8px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #replyBar .q b{color:var(--green)}
@@ -242,13 +249,20 @@ function validUsername(u) {
   if (['admin', 'support', 'help', 'me', 'you', 'chatly', 'root'].includes(u)) return 'That username is reserved';
   return '';
 }
+const ONLINE_WINDOW_MS = 90000;
+function isOnline(u) {
+  if (!u || !u.online) return false;
+  if (!u.last_seen) return true;
+  const t = Date.parse(u.last_seen);
+  return isNaN(t) || (Date.now() - t < ONLINE_WINDOW_MS);
+}
 function avatar(user, online) {
   return '<div class="avatar" style="background:' + esc(user.color || '#00a884') + '">' + esc(initials(user.name || user.username)) +
     (online ? '<i class="on"></i>' : '') + '</div>';
 }
 function partner(c) {
   const id = c.a === me.id ? c.b : c.a;
-  return profiles.get(id) || { id, name: 'User', username: 'user', color: '#607d8b', online: false };
+  return profiles.get(id) || { id, name: 'User', username: 'user', color: '#607d8b', online: false, last_seen: null };
 }
 function chatMessages(id) { return msgs.filter(m => m.chat_id === id); }
 function lastMessage(c) { const a = chatMessages(c.id); return a[a.length - 1]; }
@@ -294,6 +308,32 @@ async function resume(id) {
   if (error || !data) { localStorage.removeItem(ME_KEY); show('auth'); return; }
   enter(data);
 }
+let presenceTimer = null;
+async function heartbeat() {
+  if (!me || !sb) return;
+  me.online = true;
+  me.last_seen = new Date().toISOString();
+  profiles.set(me.id, me);
+  try { await sb.from('profiles').update({ online: true, last_seen: me.last_seen }).eq('id', me.id); } catch (_) {}
+}
+function goOfflineNow() {
+  if (!me || !sb) return;
+  me.online = false;
+  try {
+    let token = '';
+    try {
+      const raw = localStorage.getItem('sb-izcxxzuwyrqitxnjvouh-auth-token') || '';
+      const parsed = JSON.parse(raw);
+      token = (parsed && (parsed.access_token || (parsed.currentSession && parsed.currentSession.access_token))) || '';
+    } catch (_) {}
+    const key = 'sb_publishable_LHU3G3lsShozvdyWiQd57g_8FEgQCmZ';
+    fetch('https://izcxxzuwyrqitxnjvouh.supabase.co/rest/v1/profiles?id=eq.' + encodeURIComponent(me.id), {
+      method: 'PATCH', keepalive: true,
+      headers: { 'apikey': key, 'Authorization': 'Bearer ' + (token || key), 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify({ online: false, last_seen: new Date().toISOString() })
+    }).catch(() => {});
+  } catch (_) {}
+}
 function enter(p) {
   if (booting) return;
   booting = true;
@@ -302,7 +342,9 @@ function enter(p) {
   localStorage.setItem(ME_KEY, p.id);
   show('app');
   $('#meHandle').textContent = '@' + p.username;
-  sb.from('profiles').update({ online: true, last_seen: new Date().toISOString() }).eq('id', p.id);
+  heartbeat();
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer = setInterval(() => { heartbeat(); renderList(); if (activeId) renderHead(); }, 20000);
   loadChats().finally(() => { booting = false; });
   subscribe();
   requestNotify();
@@ -484,7 +526,8 @@ $('#pwEye').addEventListener('click', () => {
 $('#authBtn').addEventListener('click', submitAuth);
 ['authEmail','authUser','authPass','authPass2'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); }); });
 setAuthMode('create');
-$('#logout').addEventListener('click', () => {
+$('#logout').addEventListener('click', async () => {
+  if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
   const old = me, client = sb;
   localStorage.removeItem(ME_KEY);
   me = null; chats = []; msgs = []; profiles = new Map(); activeId = null;
@@ -494,13 +537,15 @@ $('#logout').addEventListener('click', () => {
   $('#authUser').value = ''; $('#authPass').value = ''; const p2 = $('#authPass2'); if (p2) p2.value = '';
   show('auth');
   if (old && client) {
-    client.from('profiles').update({ online: false }).eq('id', old.id).then(() => {}, () => {});
+    try { await client.from('profiles').update({ online: false, last_seen: new Date().toISOString() }).eq('id', old.id); } catch (_) {}
     try { client.removeAllChannels(); } catch (_) {}
     client.auth.signOut().catch(() => {});
   }
 });
-window.addEventListener('beforeunload', () => {
-  if (me && sb) sb.from('profiles').update({ online: false }).eq('id', me.id);
+window.addEventListener('beforeunload', goOfflineNow);
+window.addEventListener('pagehide', goOfflineNow);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') heartbeat();
 });
 
 /* ---------- message features: reply / edit / delete / attach ---------- */
@@ -528,7 +573,12 @@ function encodeMsg(p) {
 }
 function plainText(m) {
   const p = parseMsg(m);
-  if (p.type === 'file') return p.file ? ('📎 ' + (p.file.name || 'Attachment')) : '📎 Attachment';
+  if (p.type === 'file' && p.file) {
+    if (p.file.mime && p.file.mime.startsWith('audio/')) return '🎤 Voice message' + (p.file.duration ? ' (' + fmtDur(p.file.duration) + ')' : '');
+    if (p.file.mime && p.file.mime.startsWith('image/')) return '🖼 Photo';
+    return '📎 ' + (p.file.name || 'Attachment');
+  }
+  if (p.type === 'file') return '📎 Attachment';
   return p.text || '';
 }
 function snippetOf(m) { const t = plainText(m).replace(/\s+/g, ' ').trim(); return t.length > 80 ? t.slice(0, 80) + '…' : t; }
@@ -660,6 +710,7 @@ if ($('#attachMenu')) $('#attachMenu').addEventListener('click', e => {
   const inp = b.dataset.att === 'photo' ? $('#filePhoto') : $('#fileAny');
   if (inp) inp.click();
 });
+function fmtDur(s) { s = Math.max(0, Math.round(+s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function fmtSize(n) { if (!n) return ''; if (n < 1024) return n + ' B'; if (n < 1048576) return Math.round(n / 1024) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; }
 function readDataUrl(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
 function renderAttachPreview() {
@@ -667,8 +718,9 @@ function renderAttachPreview() {
   if (!attachPending) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
   const isImg = attachPending.mime && attachPending.mime.startsWith('image/');
-  el.innerHTML = (isImg && attachPending.url ? '<img src="' + esc(attachPending.url) + '" alt="">' : '<span style="font-size:22px">📄</span>') +
-    '<span>' + esc(attachPending.name || 'Attachment') + ' · ' + esc(fmtSize(attachPending.size)) + (attachPending.uploading ? ' · Uploading…' : '') + '</span>' +
+  const isAudio = attachPending.mime && attachPending.mime.startsWith('audio/');
+  el.innerHTML = (isImg && attachPending.url ? '<img src="' + esc(attachPending.url) + '" alt="">' : '<span style="font-size:22px">' + (isAudio ? '🎤' : '📄') + '</span>') +
+    '<span>' + esc(attachPending.name || 'Attachment') + ' · ' + esc(fmtSize(attachPending.size)) + (attachPending.duration ? ' · ' + fmtDur(attachPending.duration) : '') + (attachPending.uploading ? ' · Uploading…' : '') + '</span>' +
     '<button class="ibtn rm" id="attachRemove" aria-label="Remove attachment">✕</button>';
   const rm = $('#attachRemove'); if (rm) rm.addEventListener('click', () => { attachPending = null; renderAttachPreview(); });
 }
@@ -734,7 +786,7 @@ function renderList() {
     .sort((x, y) => ((y.last ? Date.parse(y.last.created_at) : 0) - (x.last ? Date.parse(x.last.created_at) : 0)));
   $('#chatList').innerHTML = rows.length ? rows.map(({ c, u, last, n }) =>
     '<div class="crow ' + (c.id === activeId ? 'on' : '') + '" data-id="' + c.id + '">' +
-      avatar(u, u.online) +
+      avatar(u, isOnline(u)) +
       '<div><div class="nm">@' + esc(u.username) + '</div><div class="pv">' + esc(last ? plainText(last) : 'Say hi 👋') + '</div></div>' +
       '<div class="rt">' + (last ? hhmm(new Date(last.created_at)) : '') + (n ? '<div><span class="badge">' + n + '</span></div>' : '') + '</div>' +
     '</div>').join('') : '<div class="day"><span>No chats yet. Tap ＋ to add a friend by @username.</span></div>';
@@ -745,9 +797,43 @@ function renderHead() {
   const c = chats.find(x => x.id === activeId);
   if (!c) return;
   const u = partner(c);
-  $('#head').innerHTML = '<button class="ibtn back" aria-label="Back">←</button>' + avatar(u, u.online) +
-    '<div><div class="nm">@' + esc(u.username) + '</div><div class="st">' + (u.online ? 'online' : 'offline') + '</div></div>';
+  const on = isOnline(u);
+  $('#head').innerHTML = '<button class="ibtn back" aria-label="Back">←</button>' + avatar(u, on) +
+    '<div><div class="nm">@' + esc(u.username) + '</div><div class="st">' + (on ? 'online' : 'offline') + '</div></div>';
   $('.back').onclick = () => document.body.classList.remove('chat-open');
+}
+const VP_PLAY = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const VP_PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14" y="4" width="4.5" height="16" rx="1.2"/></svg>';
+function wireVoicePlayers() {
+  document.querySelectorAll('#msgs .vplayer').forEach(box => {
+    if (box.dataset.wired) return;
+    box.dataset.wired = '1';
+    const audio = box.querySelector('audio');
+    const btn = box.querySelector('.vp-btn');
+    const seek = box.querySelector('.vp-seek');
+    const time = box.querySelector('.vp-time');
+    if (!audio || !btn) return;
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      document.querySelectorAll('#msgs .vplayer audio').forEach(a => { if (a !== audio && !a.paused) a.pause(); });
+      if (audio.paused) {
+        const p = audio.play();
+        if (p && p.catch) p.catch(() => toast('Could not play voice message'));
+      } else audio.pause();
+    });
+    seek.addEventListener('input', () => {
+      if (audio.duration && isFinite(audio.duration)) audio.currentTime = (seek.value / 1000) * audio.duration;
+    });
+    audio.addEventListener('loadedmetadata', () => { if (!audio.currentTime) time.textContent = fmtDur(audio.duration); });
+    audio.addEventListener('timeupdate', () => {
+      if (audio.duration && isFinite(audio.duration)) seek.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+      time.textContent = fmtDur(audio.currentTime || 0);
+    });
+    audio.addEventListener('play', () => { btn.innerHTML = VP_PAUSE; btn.setAttribute('aria-label', 'Pause voice message'); });
+    audio.addEventListener('pause', () => { btn.innerHTML = VP_PLAY; btn.setAttribute('aria-label', 'Play voice message'); });
+    audio.addEventListener('ended', () => { seek.value = '0'; btn.innerHTML = VP_PLAY; time.textContent = fmtDur(audio.duration); });
+    audio.addEventListener('error', () => { time.textContent = '⚠'; btn.disabled = true; });
+  });
 }
 function renderMsgs() {
   if (!activeId) return;
@@ -761,7 +847,7 @@ function renderMsgs() {
     if (p.reply) inner += '<div class="quote"><b>' + esc(p.reply.author) + '</b><span>' + esc(p.reply.snippet) + '</span></div>';
     if (p.type === 'file' && p.file) {
       if (p.file.mime && p.file.mime.startsWith('image/')) inner += '<img class="att-img" src="' + esc(p.file.url) + '" alt="">';
-      else if (p.file.mime && p.file.mime.startsWith('audio/')) inner += '<audio class="att-audio" src="' + esc(p.file.url) + '" controls style="width:100%;max-width:200px"></audio>';
+      else if (p.file.mime && p.file.mime.startsWith('audio/')) inner += '<div class="vplayer"><button type="button" class="vp-btn" data-act="vplay" aria-label="Play voice message">' + VP_PLAY + '</button><input type="range" class="vp-seek" min="0" max="1000" value="0" step="1" aria-label="Seek voice message"><span class="vp-time">' + fmtDur(p.file.duration) + '</span><audio preload="metadata" src="' + esc(p.file.url) + '"></audio></div>';
       else inner += '<a class="att-file" href="' + esc(p.file.url) + '" download="' + esc(p.file.name || '') + '" target="_blank" rel="noopener">📄<span>' + esc(p.file.name || 'File') + '<br><small>' + esc(fmtSize(p.file.size)) + '</small></span></a>';
     }
     if (editingId === m.id) {
@@ -783,6 +869,7 @@ function renderMsgs() {
     if (e.key === 'Escape') cancelEdit();
   });
   $('#msgs').scrollTop = $('#msgs').scrollHeight;
+  wireVoicePlayers();
 }
 async function openChat(id) {
   activeId = id;
@@ -806,12 +893,18 @@ async function send() {
   const bodyText = $('#input').value.trim();
   if ((!bodyText && !attachPending) || !activeId || !me) return;
   if (attachPending && attachPending.uploading) return toast('Uploading file…');
+  if (attachPending && attachPending._voice && (!attachPending.url || attachPending.url.startsWith('blob:'))) {
+    attachPending.uploading = true; renderAttachPreview();
+    const ok = await uploadVoicePending();
+    attachPending.uploading = false; renderAttachPreview();
+    if (!ok) return toast('Could not upload voice message — check your connection and tap Send again');
+  }
   const parsed = {
     type: attachPending ? 'file' : 'text',
     text: bodyText,
     reply: replyTo ? { id: replyTo.id, author: replyTo.author, snippet: replyTo.snippet } : null,
     edited: false,
-    file: attachPending ? { url: attachPending.url, name: attachPending.name, mime: attachPending.mime, size: attachPending.size } : null,
+    file: attachPending ? { url: attachPending.url, name: attachPending.name, mime: attachPending.mime, size: attachPending.size, duration: attachPending.duration || null } : null,
   };
   const body = encodeMsg(parsed);
   if (body.length > 3900) { toast('Message or attachment too large to send'); return; }
@@ -973,6 +1066,18 @@ function cleanupVoice() {
   voiceMediaRecorder = null;
   voiceBtnState(false);
 }
+async function uploadVoicePending() {
+  if (!attachPending || !attachPending._blob || !me) return false;
+  const blob = attachPending._blob;
+  const safe = (attachPending.name || 'voice.webm').replace(/[^\w.\-]+/g, '_');
+  const path = me.id + '/' + Date.now() + '-' + safe;
+  try {
+    const { error } = await sb.storage.from('chatly-files').upload(path, blob, { upsert: false, contentType: attachPending.mime || blob.type || 'audio/webm' });
+    if (error) return false;
+    attachPending.url = sb.storage.from('chatly-files').getPublicUrl(path).data.publicUrl;
+    return true;
+  } catch (_) { return false; }
+}
 async function startVoice() {
   if (!activeId) return toast('Open a chat before recording');
   if (!me) return;
@@ -999,27 +1104,29 @@ async function startVoice() {
       if (blob.size < 800) return toast('Recording is too short');
       if (blob.size > 20 * 1024 * 1024) return toast('Voice message too large');
       const name = 'voice-' + Date.now() + '.' + voiceExt(actualMime);
-      attachPending = { name: name, mime: actualMime.split(';')[0], size: blob.size, url: URL.createObjectURL(blob), uploading: true, _voice: true };
+      const dur = Math.max(1, Math.round((Date.now() - voiceStartedAt) / 1000));
+      attachPending = { name: name, mime: actualMime.split(';')[0], size: blob.size, url: URL.createObjectURL(blob), uploading: true, _voice: true, _blob: blob, duration: dur };
       renderAttachPreview();
-      const path = me.id + '/' + Date.now() + '-' + name.replace(/[^\w.\-]+/g, '_');
-      try {
-        const { error } = await sb.storage.from('chatly-files').upload(path, blob, { upsert: false, contentType: actualMime.split(';')[0] });
-        if (!error) attachPending.url = sb.storage.from('chatly-files').getPublicUrl(path).data.publicUrl;
-      } catch (_) {}
+      const ok = await uploadVoicePending();
       if (!attachPending || !attachPending._voice) return;
       attachPending.uploading = false;
       renderAttachPreview();
+      if (!ok) {
+        toast('Voice recorded but upload failed — tap Send to retry');
+        return;
+      }
       if (activeId === chatId) {
         const typed = $('#input').value;
         $('#input').value = '';
         send();
-        if ($('#input').value === '') $('#input').value = typed;
+        $('#input').value = typed;
+        setTimeout(() => { if (attachPending === null) $('#input').value = typed; }, 600);
       } else {
         toast('Voice ready — open the chat and press send');
       }
     };
     voiceStartedAt = Date.now();
-    voiceMediaRecorder.start();
+    try { voiceMediaRecorder.start(250); } catch (_) { voiceMediaRecorder.start(); }
     voiceBtnState(true);
     voiceTimer = setInterval(recordingTick, 500);
     toast('Recording… tap the mic to stop');
@@ -1051,10 +1158,10 @@ async function doSearchUsers() {
   if (!q) { $('#results').innerHTML = ''; return; }
   const safe = q.replace(/[\\%_]/g, c => '\\' + c);
   const { data, error } = await sb.from('profiles')
-    .select('id,username,name,color,online').ilike('username', '%' + safe + '%').limit(8);
+    .select('id,username,name,color,online,last_seen').ilike('username', '%' + safe + '%').limit(8);
   if (error) return toast(error.message);
   $('#results').innerHTML = (data || []).filter(u => u.id !== me.id).map(u =>
-    '<button class="result" data-user="' + u.id + '">' + avatar(u, u.online) +
+    '<button class="result" data-user="' + u.id + '">' + avatar(u, isOnline(u)) +
     '<span>' + esc(u.name) + '<small>@' + esc(u.username) + '</small></span><b>＋</b></button>').join('') ||
     '<div class="day"><span>No user @' + esc(q) + '</span></div>';
 }
