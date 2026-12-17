@@ -868,7 +868,10 @@ function renderMsgs() {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (row) saveEdit(row.dataset.mid); }
     if (e.key === 'Escape') cancelEdit();
   });
-  $('#msgs').scrollTop = $('#msgs').scrollHeight;
+  const msgsBox = $('#msgs');
+  msgsBox.scrollTop = msgsBox.scrollHeight;
+  requestAnimationFrame(() => requestAnimationFrame(() => { msgsBox.scrollTop = msgsBox.scrollHeight; }));
+  setTimeout(() => { if (document.contains(msgsBox)) msgsBox.scrollTop = msgsBox.scrollHeight; }, 350);
   wireVoicePlayers();
 }
 async function openChat(id) {
