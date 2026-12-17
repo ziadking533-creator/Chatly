@@ -105,6 +105,30 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(
 #attachPreview img{width:44px;height:44px;object-fit:cover;border-radius:8px}
 #attachPreview .rm{margin-left:auto}
 .att-audio{margin-top:4px}
+.txt{unicode-bidi:plaintext}
+.bub.dir-rtl .txt{text-align:right}
+.bub.dir-rtl .quote{border-left:0;border-right:3px solid var(--green);text-align:right}
+.bub.dir-rtl .quote span{text-align:right}
+.bub.dir-rtl .meta{justify-content:flex-start}
+.bub.dir-rtl .vplayer{direction:rtl}
+.fwd{font-size:11px;color:var(--muted);font-style:italic;margin-bottom:2px}
+.reacts{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.react-chip{background:#0005;border:1px solid #fff2;border-radius:20px;padding:1px 7px;font-size:12px;cursor:pointer;color:var(--txt)}
+.react-chip.mine{background:var(--green);color:#06231c;border-color:transparent;font-weight:700}
+.star-ic{color:#f5b638;font-size:11px;margin-right:3px}
+#pinBar{display:flex;align-items:center;gap:8px;background:var(--panel2);border-bottom:1px solid var(--line);padding:7px 14px;font-size:12.5px;cursor:pointer;color:var(--muted)}
+#pinBar .pin-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pinBar .pin-x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px}
+.mrow.flash .bub{animation:flashb 1.2s ease}
+@keyframes flashb{0%,60%{outline:2px solid var(--green)}100%{outline:2px solid transparent}}
+#lightbox{position:fixed;inset:0;z-index:80;display:grid;place-items:center}
+#lightbox[hidden]{display:none}
+.lb-back{position:absolute;inset:0;background:#000d}
+#lbImg{position:relative;max-width:92vw;max-height:78vh;border-radius:10px;box-shadow:0 18px 60px #000c}
+.lb-actions{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
+.lb-actions button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:10px 16px;font-weight:600;cursor:pointer}
+.lb-actions button.primary{background:var(--green);color:#06231c;border-color:transparent}
+.att-img{cursor:zoom-in}
 .vplayer{display:flex;align-items:center;gap:9px;min-width:min(230px,62vw);padding:3px 0 2px}
 .vp-btn{width:38px;height:38px;border-radius:50%;background:var(--green);color:#06231c;border:0;display:grid;place-items:center;flex:0 0 auto;cursor:pointer;box-shadow:0 1px 3px #0006}
 .vp-btn:active{transform:scale(.94)}
@@ -192,6 +216,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(
   </aside>
   <main>
     <header id="head"></header>
+    <div id="pinBar" hidden><span>📌</span><span class="pin-txt" id="pinTxt"></span><button class="pin-x" id="pinClose" aria-label="Unpin">✕</button></div>
     <div id="msgs"></div>
     <div id="composerAll">
       <div id="replyBar" hidden><div class="q" id="replyText"></div><button class="ibtn" id="replyCancel" aria-label="Cancel reply">✕</button></div>
@@ -199,7 +224,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(
       <footer id="composer">
         <button class="ibtn" id="attachBtn" aria-label="Attach">＋</button>
         <button class="ibtn" id="voiceBtn" aria-label="Record voice message" title="Record voice message"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
-        <textarea id="input" rows="1" placeholder="Type a message"></textarea>
+        <textarea id="input" rows="1" placeholder="Type a message" dir="auto"></textarea>
         <button class="ibtn accent" id="send" aria-label="Send">➤</button>
       </footer>
       <div id="attachMenu" hidden>
@@ -212,6 +237,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(
   </main>
 </div>
 <div id="ctxMenu" hidden></div>
+<div id="lightbox" hidden><div class="lb-back" id="lbBack"></div><img id="lbImg" alt="Photo"><div class="lb-actions"><button id="lbSave" class="primary">⬇ Save image</button><button id="lbCopy">⧉ Copy image</button><button id="lbClose">✕ Close</button></div></div>
 <div id="toast" class="toast" hidden></div>
 
 <script type="module">
@@ -531,7 +557,7 @@ $('#logout').addEventListener('click', async () => {
   const old = me, client = sb;
   localStorage.removeItem(ME_KEY);
   me = null; chats = []; msgs = []; profiles = new Map(); activeId = null;
-  hiddenIds = new Set(); hiddenLoadedFor = null; editingId = null; replyTo = null;
+  hiddenIds = new Set(); hiddenLoadedFor = null; editingId = null; replyTo = null; starCache = null;
   subscribed = false; booting = false;
   document.body.classList.remove('chat-open');
   $('#authUser').value = ''; $('#authPass').value = ''; const p2 = $('#authPass2'); if (p2) p2.value = '';
@@ -562,14 +588,20 @@ function parseMsg(m) {
   if (m.body && m.body.startsWith('{')) {
     try {
       const p = JSON.parse(m.body);
-      if (p && p.t) return { type: p.t, text: p.body || '', reply: p.reply || null, edited: !!p.edited, file: p.file || null };
+      if (p && p.t) return { type: p.t, text: p.body || '', reply: p.reply || null, edited: !!p.edited, file: p.file || null, reactions: p.reactions || null, forwarded: !!p.forwarded };
     } catch (_) {}
   }
   return base;
 }
 function encodeMsg(p) {
-  if (p.type === 'text' && !p.reply && !p.edited) return p.text || '';
-  return JSON.stringify({ t: p.type, body: p.text || '', reply: p.reply || null, edited: !!p.edited, file: p.file || null });
+  if (p.type === 'text' && !p.reply && !p.edited && !p.reactions && !p.forwarded) return p.text || '';
+  return JSON.stringify({ t: p.type, body: p.text || '', reply: p.reply || null, edited: !!p.edited, file: p.file || null, reactions: p.reactions || null, forwarded: !!p.forwarded || undefined });
+}
+function textDir(t) {
+  const str = String(t || '');
+  const ar = (str.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
+  const en = (str.match(/[A-Za-z]/g) || []).length;
+  return ar > en ? 'rtl' : 'ltr';
 }
 function plainText(m) {
   const p = parseMsg(m);
@@ -618,12 +650,191 @@ document.addEventListener('click', e => { if (ctxMenuEl && !ctxMenuEl.hidden && 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCtx(); hideAttachMenu(); } });
 window.addEventListener('blur', closeCtx);
 
+let starCache = null;
+function loadStars() {
+  if (!me) return new Set();
+  if (starCache && starCache.uid === me.id) return starCache.set;
+  let set = new Set();
+  try { set = new Set(JSON.parse(localStorage.getItem('chatly.star.' + me.id) || '[]')); } catch (_) {}
+  starCache = { uid: me.id, set };
+  return set;
+}
+function isStarred(id) { return loadStars().has(id); }
+function toggleStar(m) {
+  const set = loadStars();
+  if (set.has(m.id)) { set.delete(m.id); toast('Removed from starred'); } else { set.add(m.id); toast('⭐ Starred'); }
+  try { localStorage.setItem('chatly.star.' + me.id, JSON.stringify([...set])); } catch (_) {}
+  renderMsgs();
+}
+function pinKey(chatId) { return 'chatly.pin.' + me.id + '.' + chatId; }
+function getPinnedId(chatId) {
+  try { return localStorage.getItem(pinKey(chatId)) || null; } catch (_) { return null; }
+}
+function togglePin(m) {
+  const cur = getPinnedId(m.chat_id);
+  try {
+    if (cur === m.id) { localStorage.removeItem(pinKey(m.chat_id)); toast('Unpinned'); }
+    else { localStorage.setItem(pinKey(m.chat_id), m.id); toast('📌 Pinned'); }
+  } catch (_) {}
+  renderPin(); renderMsgs();
+}
+function renderPin() {
+  const bar = $('#pinBar');
+  if (!bar) return;
+  if (!activeId || !me) { bar.hidden = true; return; }
+  const pid = getPinnedId(activeId);
+  const pm = pid ? msgById(pid) : null;
+  if (!pm) { bar.hidden = true; return; }
+  bar.hidden = false;
+  $('#pinTxt').textContent = 'Pinned: ' + plainText(pm);
+  bar.onclick = e => {
+    if (e.target.id === 'pinClose') return;
+    const row = document.querySelector('#msgs .mrow[data-mid="' + pid + '"]');
+    if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1300); }
+  };
+}
+if ($('#pinClose')) $('#pinClose').addEventListener('click', e => {
+  e.stopPropagation();
+  const pid = activeId && getPinnedId(activeId);
+  if (pid) togglePin({ id: pid, chat_id: activeId });
+});
+async function blobToPng(url) {
+  const blob = await (await fetch(url)).blob();
+  if (blob.type === 'image/png') return blob;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  const cv = document.createElement('canvas');
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  cv.getContext('2d').drawImage(img, 0, 0);
+  return await new Promise(res => cv.toBlob(res, 'image/png'));
+}
+async function copyImageFile(file) {
+  try {
+    if (!navigator.clipboard || !window.ClipboardItem) throw new Error('unsupported');
+    const png = await blobToPng(file.url);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    toast('🖼 Image copied');
+  } catch (_) {
+    try { await navigator.clipboard.writeText(file.url); toast('Image link copied'); }
+    catch (e2) { toast('Copy image is not supported in this browser'); }
+  }
+}
+async function saveImageFile(file) {
+  const name = file.name || ('photo-' + Date.now() + '.jpg');
+  try {
+    const blob = await (await fetch(file.url)).blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('⬇ Saving image…');
+  } catch (_) {
+    window.open(file.url, '_blank', 'noopener');
+  }
+}
+let lbFile = null;
+function openLightbox(file) {
+  if (!file || !file.url) return;
+  lbFile = file;
+  const lb = $('#lightbox');
+  $('#lbImg').src = file.url;
+  lb.hidden = false;
+}
+function closeLightbox() { const lb = $('#lightbox'); if (lb) lb.hidden = true; lbFile = null; }
+if ($('#lbClose')) $('#lbClose').addEventListener('click', closeLightbox);
+if ($('#lbBack')) $('#lbBack').addEventListener('click', closeLightbox);
+if ($('#lbSave')) $('#lbSave').addEventListener('click', () => { if (lbFile) saveImageFile(lbFile); });
+if ($('#lbCopy')) $('#lbCopy').addEventListener('click', () => { if (lbFile) copyImageFile(lbFile); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+$('#msgs').addEventListener('click', e => {
+  const img = e.target.closest('.att-img');
+  if (!img) return;
+  const row = e.target.closest('.mrow');
+  const m = row && msgById(row.dataset.mid);
+  const p = m && parseMsg(m);
+  if (p && p.file) openLightbox(p.file);
+});
+async function toggleReaction(m, emoji) {
+  const p = parseMsg(m);
+  const reactions = JSON.parse(JSON.stringify(p.reactions || {}));
+  const arr = reactions[emoji] || [];
+  const i = arr.indexOf(me.id);
+  if (i >= 0) arr.splice(i, 1); else arr.push(me.id);
+  if (arr.length) reactions[emoji] = arr; else delete reactions[emoji];
+  p.reactions = Object.keys(reactions).length ? reactions : null;
+  const body = encodeMsg(p);
+  const idx = msgs.findIndex(x => x.id === m.id);
+  if (idx >= 0) msgs[idx] = { ...msgs[idx], body };
+  renderMsgs();
+  const { error } = await sb.from('messages').update({ body }).eq('id', m.id);
+  if (error) { toast(error.message); loadChats(); }
+}
+function reactPicker(m) {
+  const emojis = ['❤️', '👍', '😂', '😮', '😢', '🙏', '🔥', '👎'];
+  openCtx(Math.max(8, window.innerWidth / 2 - 110), 90, emojis.map(e => ({ label: e, icon: '', fn: () => toggleReaction(m, e) })));
+}
+async function doForward(m, chatId) {
+  const p = parseMsg(m);
+  const parsed = { type: p.type, text: p.text || '', reply: null, edited: false, file: p.file || null, reactions: null, forwarded: true };
+  const body = encodeMsg(parsed);
+  const { data, error } = await sb.from('messages').insert({ chat_id: chatId, sender: me.id, body, kind: parsed.type }).select().single();
+  if (error) return toast(error.message);
+  if (!msgs.some(x => x.id === data.id)) msgs.push(data);
+  toast('Forwarded ➤');
+  renderList();
+  if (chatId === activeId) renderMsgs();
+}
+function forwardPicker(m) {
+  const others = chats.filter(c => c.id !== m.chat_id);
+  if (!others.length) return toast('No other chats to forward to');
+  openCtx(Math.max(8, window.innerWidth / 2 - 110), 90, others.map(c => {
+    const u = partner(c);
+    return { label: '@' + u.username, icon: '➤', fn: () => doForward(m, c.id) };
+  }));
+}
+function msgInfo(m) {
+  const p = parseMsg(m);
+  const items = [
+    { label: 'From: @' + (authorName(m.sender) || 'user').replace(/^@/, ''), icon: '👤', fn: () => {} },
+    { label: 'Sent: ' + new Date(m.created_at).toLocaleString(), icon: '🕐', fn: () => {} },
+  ];
+  if (m.sender === me.id) items.push({ label: m.read_at ? 'Read: ' + new Date(m.read_at).toLocaleString() : 'Not read yet', icon: m.read_at ? '✓✓' : '✓', fn: () => {} });
+  if (p.file) items.push({ label: 'Size: ' + fmtSize(p.file.size) + (p.file.duration ? ' · ' + fmtDur(p.file.duration) : ''), icon: '📄', fn: () => {} });
+  if (p.edited) items.push({ label: 'Edited', icon: '✎', fn: () => {} });
+  openCtx(Math.max(8, window.innerWidth / 2 - 110), 90, items);
+}
+async function copyMsg(m) {
+  const p = parseMsg(m);
+  if (p.type === 'file' && p.file && p.file.mime && p.file.mime.startsWith('image/')) return copyImageFile(p.file);
+  let t = p.text || '';
+  if (!t && p.file) t = p.file.url || plainText(m);
+  if (!t) t = plainText(m);
+  try { await navigator.clipboard.writeText(t); toast('Copied'); }
+  catch (_) { toast(t); }
+}
 function msgMenuItems(m) {
   const own = me && m.sender === me.id;
+  const p = parseMsg(m);
+  const isPhoto = p.type === 'file' && p.file && p.file.mime && p.file.mime.startsWith('image/');
+  const isFile = p.type === 'file' && p.file;
+  const pinned = getPinnedId(m.chat_id) === m.id;
   const items = [
+    { label: 'React', icon: '❤️', fn: () => reactPicker(m) },
     { label: 'Reply', icon: '↩', fn: () => setReply(m) },
-    { label: 'Copy', icon: '⧉', fn: () => { const t = parseMsg(m).text || plainText(m); if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast('Copied')).catch(() => toast(t)); else toast(t); } },
+    { label: 'Forward', icon: '➤', fn: () => forwardPicker(m) },
+    { label: isPhoto ? 'Copy image' : 'Copy', icon: '⧉', fn: () => copyMsg(m) },
   ];
+  if (isPhoto) {
+    items.push({ label: 'Save image', icon: '⬇', fn: () => saveImageFile(p.file) });
+    items.push({ label: 'View photo', icon: '🖼', fn: () => openLightbox(p.file) });
+  } else if (isFile) {
+    items.push({ label: 'Download', icon: '⬇', fn: () => saveImageFile(p.file) });
+  }
+  items.push({ label: pinned ? 'Unpin' : 'Pin', icon: '📌', fn: () => togglePin(m) });
+  items.push({ label: isStarred(m.id) ? 'Unstar' : 'Star', icon: isStarred(m.id) ? '★' : '☆', fn: () => toggleStar(m) });
+  items.push({ label: 'Info', icon: 'ⓘ', fn: () => msgInfo(m) });
   if (own) {
     items.push({ label: 'Edit', icon: '✎', fn: () => startEdit(m.id) });
     items.push({ label: 'Delete', icon: '✕', danger: true, fn: () => deleteMsg(m, true) });
@@ -648,6 +859,13 @@ $('#chatList').addEventListener('contextmenu', e => {
   ]);
 });
 $('#msgs').addEventListener('click', e => {
+  const chip = e.target.closest('[data-react]');
+  if (chip && me) {
+    const row0 = e.target.closest('.mrow');
+    const m0 = row0 && msgById(row0.dataset.mid);
+    if (m0) toggleReaction(m0, chip.dataset.react);
+    return;
+  }
   const btn = e.target.closest('[data-act]'); if (!btn || !me) return;
   const row = e.target.closest('.mrow'); if (!row) return;
   const m = msgById(row.dataset.mid); if (!m) return;
@@ -787,7 +1005,7 @@ function renderList() {
   $('#chatList').innerHTML = rows.length ? rows.map(({ c, u, last, n }) =>
     '<div class="crow ' + (c.id === activeId ? 'on' : '') + '" data-id="' + c.id + '">' +
       avatar(u, isOnline(u)) +
-      '<div><div class="nm">@' + esc(u.username) + '</div><div class="pv">' + esc(last ? plainText(last) : 'Say hi 👋') + '</div></div>' +
+      '<div><div class="nm">@' + esc(u.username) + '</div><div class="pv" dir="auto">' + esc(last ? plainText(last) : 'Say hi 👋') + '</div></div>' +
       '<div class="rt">' + (last ? hhmm(new Date(last.created_at)) : '') + (n ? '<div><span class="badge">' + n + '</span></div>' : '') + '</div>' +
     '</div>').join('') : '<div class="day"><span>No chats yet. Tap ＋ to add a friend by @username.</span></div>';
   updateUnreadTitle();
@@ -843,23 +1061,31 @@ function renderMsgs() {
     if (key !== day) { day = key; html += '<div class="day"><span>' + dayLabel(m.created_at) + '</span></div>'; }
     const out = me && m.sender === me.id;
     const p = parseMsg(m);
+    const rtl = textDir(p.text || '') === 'rtl';
     let inner = '';
-    if (p.reply) inner += '<div class="quote"><b>' + esc(p.reply.author) + '</b><span>' + esc(p.reply.snippet) + '</span></div>';
+    if (p.forwarded) inner += '<div class="fwd">Forwarded</div>';
+    if (p.reply) inner += '<div class="quote" dir="auto"><b>' + esc(p.reply.author) + '</b><span>' + esc(p.reply.snippet) + '</span></div>';
     if (p.type === 'file' && p.file) {
       if (p.file.mime && p.file.mime.startsWith('image/')) inner += '<img class="att-img" src="' + esc(p.file.url) + '" alt="">';
       else if (p.file.mime && p.file.mime.startsWith('audio/')) inner += '<div class="vplayer"><button type="button" class="vp-btn" data-act="vplay" aria-label="Play voice message">' + VP_PLAY + '</button><input type="range" class="vp-seek" min="0" max="1000" value="0" step="1" aria-label="Seek voice message"><span class="vp-time">' + fmtDur(p.file.duration) + '</span><audio preload="metadata" src="' + esc(p.file.url) + '"></audio></div>';
       else inner += '<a class="att-file" href="' + esc(p.file.url) + '" download="' + esc(p.file.name || '') + '" target="_blank" rel="noopener">📄<span>' + esc(p.file.name || 'File') + '<br><small>' + esc(fmtSize(p.file.size)) + '</small></span></a>';
     }
     if (editingId === m.id) {
-      inner += '<textarea class="edit-box" rows="2">' + esc(p.text) + '</textarea><div class="edit-actions"><button data-act="cancel">Cancel</button><button data-act="save" class="save">Save</button></div>';
+      inner += '<textarea class="edit-box" rows="2" dir="auto">' + esc(p.text) + '</textarea><div class="edit-actions"><button data-act="cancel">Cancel</button><button data-act="save" class="save">Save</button></div>';
     } else if (p.text) {
-      inner += '<span class="txt">' + esc(p.text) + '</span>';
+      inner += '<span class="txt" dir="auto">' + esc(p.text) + '</span>';
     }
-    inner += '<div class="meta">' + (p.edited ? '<span class="edited">edited</span>' : '') + hhmm(new Date(m.created_at)) +
+    if (p.reactions && Object.keys(p.reactions).length) {
+      inner += '<div class="reacts">' + Object.keys(p.reactions).map(e => {
+        const ids = p.reactions[e] || [];
+        return '<button type="button" class="react-chip' + (me && ids.includes(me.id) ? ' mine' : '') + '" data-react="' + esc(e) + '">' + esc(e) + ' ' + ids.length + '</button>';
+      }).join('') + '</div>';
+    }
+    inner += '<div class="meta">' + (isStarred(m.id) ? '<span class="star-ic">★</span>' : '') + (p.edited ? '<span class="edited">edited</span>' : '') + hhmm(new Date(m.created_at)) +
       (out ? '<span class="tick ' + (m.read_at ? 'read' : '') + '">' + (m.read_at ? '✓✓' : '✓') + '</span>' : '') +
       '</div>';
     inner += '<button class="ctx-dot" data-act="menu" aria-label="Message options">⋮</button>';
-    html += '<div class="mrow ' + (out ? 'out' : 'in') + '" data-mid="' + m.id + '"><div class="bub">' + inner + '</div></div>';
+    html += '<div class="mrow ' + (out ? 'out' : 'in') + '" data-mid="' + m.id + '"><div class="bub' + (rtl ? ' dir-rtl' : '') + '">' + inner + '</div></div>';
   });
   $('#msgs').innerHTML = html || '<div class="day"><span>Say hi 👋</span></div>';
   const box = $('.edit-box');
@@ -873,11 +1099,12 @@ function renderMsgs() {
   requestAnimationFrame(() => requestAnimationFrame(() => { msgsBox.scrollTop = msgsBox.scrollHeight; }));
   setTimeout(() => { if (document.contains(msgsBox)) msgsBox.scrollTop = msgsBox.scrollHeight; }, 350);
   wireVoicePlayers();
+  renderPin();
 }
 async function openChat(id) {
   activeId = id;
   document.body.classList.add('chat-open');
-  renderList(); renderHead(); renderMsgs();
+  renderList(); renderHead(); renderMsgs(); renderPin();
   const { error } = await sb.from('messages')
     .update({ read_at: new Date().toISOString() })
     .eq('chat_id', id).neq('sender', me.id).is('read_at', null);
